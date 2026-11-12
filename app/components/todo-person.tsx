@@ -36,7 +36,7 @@ export function TodoPerson({ members, ownerId, title, disabled, onChange }: {
 
   return <div className="shrink-0 py-1">
     <button ref={trigger} type="button" popoverTarget={id} disabled={disabled}
-      className={`inline-grid place-items-center shrink-0 w-7 h-7 rounded-[50%] text-[11px] font-semibold border border-border [&:hover:not(:disabled)]:border-input [&:hover:not(:disabled)]:text-foreground aria-expanded:border-input aria-expanded:text-foreground disabled:opacity-[.5] disabled:cursor-wait ${owner ? "bg-muted text-secondary-foreground" : "border-dashed bg-transparent text-muted-foreground"}`}
+      className={`inline-grid place-items-center shrink-0 w-7 h-7 rounded-[50%] text-[12px] font-semibold border border-border [&:hover:not(:disabled)]:border-input [&:hover:not(:disabled)]:text-foreground aria-expanded:border-input aria-expanded:text-foreground disabled:opacity-[.5] disabled:cursor-wait ${owner ? "bg-muted text-secondary-foreground" : "border-dashed bg-transparent text-muted-foreground"}`}
       aria-label={owner ? `Change person tagged to ${title}: ${owner.name}` : `Tag a person to ${title}`}
       title={owner ? `Tagged: ${owner.name}` : "Tag a person"} aria-haspopup="dialog" aria-expanded={open}
       onClick={() => {
@@ -61,16 +61,16 @@ export function TodoPerson({ members, ownerId, title, disabled, onChange }: {
       }}>
       <p className="px-3 py-2 text-xs font-medium text-muted-foreground">{owner ? "Change tagged person" : "Tag a board member"}</p>
       <div className="max-h-60 overflow-y-auto">
-        {members.map((member) => <button key={member.id} type="button" className="flex items-center gap-2.25 w-full py-1.75 px-2 rounded-[5px] text-[12px] cursor-pointer [&:hover]:bg-muted aria-selected:bg-muted aria-pressed:bg-muted" disabled={disabled}
+        {members.map((member) => <button key={member.id} type="button" className="flex items-center gap-2.25 w-full py-1.75 px-2 rounded-[5px] text-[13px] cursor-pointer [&:hover]:bg-muted aria-selected:bg-muted aria-pressed:bg-muted" disabled={disabled}
           aria-pressed={member.id === ownerId} onClick={() => choose(member.id)}>
-          <span className="inline-grid place-items-center shrink-0 w-7 h-7 rounded-[50%] bg-muted text-secondary-foreground text-[11px] font-semibold" aria-hidden="true">{Array.from(member.name.trim() || member.email)[0].toUpperCase()}</span>
+          <span className="inline-grid place-items-center shrink-0 w-7 h-7 rounded-[50%] bg-muted text-secondary-foreground text-[12px] font-semibold" aria-hidden="true">{Array.from(member.name.trim() || member.email)[0].toUpperCase()}</span>
           <span className="min-w-0 flex-1 text-left"><span className="block truncate">{member.name}</span><span className="block truncate text-xs text-muted-foreground">{member.email}</span></span>
           {member.id === ownerId && <span aria-hidden="true">✓</span>}
         </button>)}
         {!members.length && <p className="px-3 py-2 text-xs text-muted-foreground">No board members available.</p>}
       </div>
       {ownerId && <div className="mt-1 border-t border-border pt-1"><button type="button" disabled={disabled}
-        className="flex items-center gap-2.25 w-full py-1.75 px-2 rounded-[5px] text-[12px] cursor-pointer [&:hover]:bg-muted aria-selected:bg-muted aria-pressed:bg-muted text-destructive" onClick={() => choose("")}>Remove tagged person</button></div>}
+        className="flex items-center gap-2.25 w-full py-1.75 px-2 rounded-[5px] text-[13px] cursor-pointer [&:hover]:bg-muted aria-selected:bg-muted aria-pressed:bg-muted text-destructive" onClick={() => choose("")}>Remove tagged person</button></div>}
     </div>
   </div>;
 }

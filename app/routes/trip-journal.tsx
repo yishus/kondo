@@ -26,7 +26,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 export const headers = () => ({ "Cache-Control": "private, no-store" });
 
-const fieldClass = "w-full rounded-lg border border-border bg-surface p-2.5 text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
+const fieldClass = "w-full rounded-lg border border-border bg-surface p-2.5 text-[14px] text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
 
 export default function TripJournal({ loaderData }: Route.ComponentProps) {
   const { trip, currentUser, base } = useLiveTrip();

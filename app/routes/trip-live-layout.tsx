@@ -53,7 +53,7 @@ export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
           <h1 className="mt-2 text-2xl font-semibold tracking-tight wrap-anywhere">{trip.title}</h1>
           <p className="mt-1 text-xs text-muted-foreground">{formatTripDates(dates.start, dates.end)}</p>
         </div>
-        <div className="mt-4 min-w-0 rounded-xl border border-border bg-surface p-3 text-[13px] md:w-full md:max-w-md">
+        <div className="mt-4 min-w-0 rounded-xl border border-border bg-surface p-3 text-[14px] md:w-full md:max-w-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium">{day ? `Day ${timingColumns.findIndex((column) => column.id === day.id) + 1}` : "No itinerary for today"} · {focus.date}</p>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icon name="clock" width="14" height="14" />{focus.time} · {focus.timezone}</p>

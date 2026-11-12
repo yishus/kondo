@@ -19,7 +19,7 @@ export function HikePreview({ tripId, cardId, attachmentId, title, onOpen }: {
       <Icon name="expand" width="15" height="15" /> Full screen
     </button>
     {!failed && <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
-      className="absolute right-0 bottom-0 bg-white/90 px-1 text-[10px] text-gray-800">© OpenStreetMap contributors</a>}
+      className="absolute right-0 bottom-0 bg-white/90 px-1 text-[11px] text-gray-800">© OpenStreetMap contributors</a>}
   </div>
     {fullscreen && <HikeFullscreenMap url={attachmentUrl(tripId, cardId, attachmentId)} title={title} onClose={() => setFullscreen(false)} />}
   </>;

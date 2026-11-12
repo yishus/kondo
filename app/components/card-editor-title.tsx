@@ -12,7 +12,7 @@ export function CardEditorTitle({ value, label = "Title", editable, disabled, on
     setEditing(false);
   }
 
-  return <h2 aria-label={value} className="min-w-0 flex-1 text-[18px] font-[550] leading-snug tracking-[-.02em] wrap-anywhere">
+  return <h2 aria-label={value} className="min-w-0 flex-1 text-[19px] font-[550] leading-snug tracking-[-.02em] wrap-anywhere">
     {editing ? <input autoFocus aria-label={label} value={value} disabled={disabled}
       className="min-h-9 w-full min-w-0 rounded-md border border-input bg-surface px-2 py-1 text-[inherit] font-[inherit]"
       onChange={(event) => onChange(event.target.value)} onBlur={finish}

@@ -120,7 +120,7 @@ export function CityLocationsMap({ apiKey, locations }: {
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-1 px-3 py-2" aria-label="Map pin legend">
         {typeLegend.map((type) => (
-          <span key={type} className="inline-flex min-w-0 items-center gap-1.5 text-[10px] font-semibold text-secondary-foreground">
+          <span key={type} className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-secondary-foreground">
             <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: cityLocationTypeColor(type) }} aria-hidden="true" />
             <span className="truncate">{type}</span>
           </span>

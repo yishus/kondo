@@ -89,9 +89,9 @@ export function ChatProgress({ stream }: { stream: ReturnType<typeof useChatStre
   if (!stream.question) return null;
   const running = stream.tools.filter((tool) => tool.status === "running").at(-1);
   return <>
-    <article className="p-3.5 mb-3 rounded-lg wrap-anywhere ml-6 bg-muted"><p className="mb-2 text-muted-foreground text-[11px] font-semibold">You</p><p className="whitespace-pre-wrap">{stream.question}</p></article>
+    <article className="p-3.5 mb-3 rounded-lg wrap-anywhere ml-6 bg-muted"><p className="mb-2 text-muted-foreground text-[12px] font-semibold">You</p><p className="whitespace-pre-wrap">{stream.question}</p></article>
     <article className="p-3.5 mb-3 rounded-lg wrap-anywhere border border-border">
-      <p className="mb-2 text-muted-foreground text-[11px] font-semibold">Sol</p>
+      <p className="mb-2 text-muted-foreground text-[12px] font-semibold">Sol</p>
       <ChatToolActivity tools={stream.tools} interrupted={!stream.busy} />
       {stream.text && <MarkdownContent><Markdown remarkPlugins={[remarkGfm]} skipHtml urlTransform={(url) => safeChatUrl(url) ?? ""}
         components={{ a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />, img: () => null }}>{stream.text}</Markdown></MarkdownContent>}

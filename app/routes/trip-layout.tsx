@@ -65,19 +65,19 @@ export default function TripLayout({ loaderData: { trip, dates, currentUser } }:
   const base = `/trips/${encodeURIComponent(trip.code ?? trip.id)}`;
   const dateSubtitle = formatTripDates(dates.start, dates.end);
   const navigation = <>
-    <header className="flex flex-wrap items-center justify-between gap-3 mb-6 [&_h1]:text-[21px] [&_h1]:font-[550] [&_h1]:tracking-[-.035em] [&_h1]:leading-[1.3] [&_h1]:wrap-anywhere [@media(max-width:_760px)]:flex-col [@media(max-width:_760px)]:items-start [@media(max-width:_760px)]:[&_a]:min-h-11">
+    <header className="flex flex-wrap items-center justify-between gap-3 mb-6 [&_h1]:text-[22px] [&_h1]:font-[550] [&_h1]:tracking-[-.035em] [&_h1]:leading-[1.3] [&_h1]:wrap-anywhere [@media(max-width:_760px)]:flex-col [@media(max-width:_760px)]:items-start [@media(max-width:_760px)]:[&_a]:min-h-11">
       <div className="min-w-0">
         <TripTitle key={trip.id} tripId={trip.code ?? trip.id} title={trip.title} />
-        {trip.description && <p className="mt-2 text-muted-foreground text-[13px] leading-[1.6]">{trip.description}</p>}
+        {trip.description && <p className="mt-2 text-muted-foreground text-[14px] leading-[1.6]">{trip.description}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-3 [@media(max-width:_760px)]:flex-col [@media(max-width:_760px)]:items-start">
-        <span className="flex items-center gap-1.75 text-muted-foreground text-[12px]"><Icon name="calendar" width="15" height="15" />{dateSubtitle}</span>
-        <Link to={`${base}/live`} className="inline-flex min-h-8.5 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.75 text-[12px] font-medium text-secondary-foreground transition-colors hover:bg-muted hover:text-foreground"><Icon name="compass" width="16" height="16" />On the trip</Link>
+        <span className="flex items-center gap-1.75 text-muted-foreground text-[13px]"><Icon name="calendar" width="15" height="15" />{dateSubtitle}</span>
+        <Link to={`${base}/live`} className="inline-flex min-h-8.5 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.75 text-[13px] font-medium text-secondary-foreground transition-colors hover:bg-muted hover:text-foreground"><Icon name="compass" width="16" height="16" />On the trip</Link>
       </div>
     </header>
     <div className="flex [align-items:start] mb-6.5">
     <nav aria-label="Trip tabs" className="flex gap-1 max-w-full overflow-x-auto p-0.75 border border-border rounded-lg bg-surface shadow-(--shadow) [@media(max-width:_760px)]:w-full [@media(max-width:_760px)]:flex-col [@media(max-width:_760px)]:border-0 [@media(max-width:_760px)]:p-0 [@media(max-width:_760px)]:shadow-none [@media(max-width:_760px)]:[&_a]:min-h-11">
-      {([[base, "Itinerary", "board"], [`${base}/map`, "Map", "pin"], [`${base}/accommodations`, "Accommodations", "bed"], [`${base}/notes`, "Notes", "notes"], [`${base}/settings`, "Settings", "settings"]] satisfies [string, string, IconName][]).map(([to, label, icon]) => <NavLink key={to} end to={to} className="flex shrink-0 items-center gap-1.75 py-1.75 px-2.5 rounded-[5px] text-muted-foreground text-[12px] font-medium [&:hover]:bg-muted [&:hover]:text-foreground [&.active]:bg-muted [&.active]:text-foreground [@media(max-width:_760px)]:px-2"><Icon name={icon} width="16" height="16" />{label}</NavLink>)}
+      {([[base, "Itinerary", "board"], [`${base}/map`, "Map", "pin"], [`${base}/accommodations`, "Accommodations", "bed"], [`${base}/notes`, "Notes", "notes"], [`${base}/settings`, "Settings", "settings"]] satisfies [string, string, IconName][]).map(([to, label, icon]) => <NavLink key={to} end to={to} className="flex shrink-0 items-center gap-1.75 py-1.75 px-2.5 rounded-[5px] text-muted-foreground text-[13px] font-medium [&:hover]:bg-muted [&:hover]:text-foreground [&.active]:bg-muted [&.active]:text-foreground [@media(max-width:_760px)]:px-2"><Icon name={icon} width="16" height="16" />{label}</NavLink>)}
     </nav>
     </div>
   </>;

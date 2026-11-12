@@ -261,7 +261,7 @@ export function TransportRouteMap({
 
   if (!departureTime && !arrivalTime) return (
     <section className="grid min-w-0 gap-3 border-t border-border pt-4.5" aria-labelledby="transport-route-heading">
-      <h3 className="text-[12px] font-medium text-secondary-foreground" id="transport-route-heading">Google Maps route</h3>
+      <h3 className="text-[13px] font-medium text-secondary-foreground" id="transport-route-heading">Google Maps route</h3>
       <p className="text-xs text-muted-foreground">Add a departure or arrival time to preview a scheduled transit route.</p>
     </section>
   );
@@ -270,13 +270,13 @@ export function TransportRouteMap({
     <section className="grid min-w-0 gap-3 pt-4.5 border-t border-t-border [&_>_legend]:float-left [&_>_legend]:w-full [&_>_legend]:mb-0 [&_>_legend_+_*]:clear-both" aria-labelledby="transport-route-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-secondary-foreground text-[12px] font-medium" id="transport-route-heading">Google Maps route</h3>
+          <h3 className="text-secondary-foreground text-[13px] font-medium" id="transport-route-heading">Google Maps route</h3>
           {mode === "walk" && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Walking route between the start and end locations.</p>}
           {plan.ok && plan.travelMode === "DRIVING" && !plan.requestTime && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">General driving estimate; traffic at the specified time is not included.</p>}
         </div>
         <button
           type="button"
-          className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border rounded-md text-secondary-foreground text-[12px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed border-border bg-surface"
+          className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed border-border bg-surface"
           disabled={!apiKey || !origin.trim() || !destination.trim() || !plan.ok}
           onClick={() => setAttempt({ id: (attempt?.id ?? 0) + 1, signature })}
         >

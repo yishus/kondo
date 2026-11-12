@@ -39,7 +39,7 @@ export function HikeMap(props: HikeMapProps) {
   return <>
     <div className="relative">
       <HikeMapView {...props} />
-      <button type="button" className="absolute z-1 right-2.5 flex items-center gap-1.5 py-2.25 px-3 rounded-lg bg-surface text-foreground text-[12px] shadow-[0_2px_8px_rgb(0_0_0/16%)] [&:hover]:bg-muted" style={{ top: props.compact ? 128 : 248 }} aria-label="View hike map full screen" aria-haspopup="dialog" onClick={() => setFullscreen(true)}>
+      <button type="button" className="absolute z-1 right-2.5 flex items-center gap-1.5 py-2.25 px-3 rounded-lg bg-surface text-foreground text-[13px] shadow-[0_2px_8px_rgb(0_0_0/16%)] [&:hover]:bg-muted" style={{ top: props.compact ? 128 : 248 }} aria-label="View hike map full screen" aria-haspopup="dialog" onClick={() => setFullscreen(true)}>
         <Icon name="expand" width="16" height="16" /> Full screen
       </button>
     </div>
@@ -141,7 +141,7 @@ function HikeMapView({ url, track, compact = false, fullscreen = false, title, o
     return () => { controller.abort(); resize?.disconnect(); cursor.current = null; mapRef.current = null; fitRoute.current = () => {}; layers.current = {}; map?.remove(); };
   }, [url, track, thunderforestApiKey, compact, userId, fullscreen]);
 
-  return <div className={fullscreen ? "relative isolate w-full h-full [&_.leaflet-control-attribution]:max-w-[calc(100vw-90px)] [&_.leaflet-control-attribution]:text-[10px]" : "overflow-hidden rounded-lg border border-border"}>
+  return <div className={fullscreen ? "relative isolate w-full h-full [&_.leaflet-control-attribution]:max-w-[calc(100vw-90px)] [&_.leaflet-control-attribution]:text-[11px]" : "overflow-hidden rounded-lg border border-border"}>
     <div className={fullscreen ? "absolute inset-0 z-0" : "relative isolate"}>
       <div ref={container} role="region" aria-label="Hike route map" className={fullscreen ? "h-full w-full" : compact ? "h-45 w-full" : "h-75 w-full"} />
       {status && <p role="status" className="absolute inset-0 z-1000 grid place-items-center bg-muted p-4 text-center text-xs text-muted-foreground">{status}</p>}
@@ -149,14 +149,14 @@ function HikeMapView({ url, track, compact = false, fullscreen = false, title, o
     {fullscreen && <>
       <div className="absolute z-1 top-[max(24px,env(safe-area-inset-top))] left-[max(24px,env(safe-area-inset-left))] flex items-center gap-3.5 max-w-[calc(100%-230px)] [@media(max-width:_600px)]:top-[max(14px,env(safe-area-inset-top))] [@media(max-width:_600px)]:left-3.5 [@media(max-width:_600px)]:max-w-[calc(100%-86px)] [@media(max-width:_600px)]:gap-2.5">
         <button type="button" className="grid shrink-0 w-13.5 h-13.5 place-items-center border border-[rgb(0_0_0/5%)] rounded-[50%] bg-surface text-foreground shadow-[0_3px_14px_rgb(0_0_0/14%)] [&:hover]:bg-muted disabled:opacity-[.5] disabled:cursor-wait [@media(max-width:_600px)]:w-11 [@media(max-width:_600px)]:h-11 [@media(max-height:_520px)_and_(min-width:_601px)]:w-10 [@media(max-height:_520px)_and_(min-width:_601px)]:h-10" onClick={onClose} aria-label="Close full-screen map" autoFocus><Icon name="close" width="26" height="26" /></button>
-        <div className="min-w-0 py-2.5 px-4 rounded-[14px] bg-surface shadow-[0_3px_14px_rgb(0_0_0/10%)] [&_h2]:overflow-hidden [&_h2]:text-[14px] [&_h2]:font-[550] [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [@media(max-width:_600px)]:py-1.75 [@media(max-width:_600px)]:px-3 [@media(max-width:_600px)]:[&_h2]:text-[12px]"><h2>{title}</h2></div>
+        <div className="min-w-0 py-2.5 px-4 rounded-[14px] bg-surface shadow-[0_3px_14px_rgb(0_0_0/10%)] [&_h2]:overflow-hidden [&_h2]:text-[15px] [&_h2]:font-[550] [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [@media(max-width:_600px)]:py-1.75 [@media(max-width:_600px)]:px-3 [@media(max-width:_600px)]:[&_h2]:text-[13px]"><h2>{title}</h2></div>
       </div>
       <div className="absolute z-2 top-[max(24px,env(safe-area-inset-top))] right-[max(24px,env(safe-area-inset-right))] flex flex-col [align-items:end] gap-3 [@media(max-width:_600px)]:top-[max(80px,calc(env(safe-area-inset-top)+66px))] [@media(max-width:_600px)]:right-3.5 [@media(max-width:_600px)]:gap-2.5 [@media(max-height:_520px)_and_(min-width:_601px)]:gap-1.5">
         <div className="overflow-hidden rounded-[18px] bg-surface shadow-[0_3px_14px_rgb(0_0_0/14%)]">
-          <button type="button" className="[&:hover]:bg-muted flex items-center justify-between gap-2.5 min-h-13.5 py-3 px-4 text-[12px] font-semibold [@media(max-width:_600px)]:min-h-11 [@media(max-width:_600px)]:py-2.5 [@media(max-width:_600px)]:px-3" aria-expanded={layersOpen} onClick={() => setLayersOpen(!layersOpen)}>
+          <button type="button" className="[&:hover]:bg-muted flex items-center justify-between gap-2.5 min-h-13.5 py-3 px-4 text-[13px] font-semibold [@media(max-width:_600px)]:min-h-11 [@media(max-width:_600px)]:py-2.5 [@media(max-width:_600px)]:px-3" aria-expanded={layersOpen} onClick={() => setLayersOpen(!layersOpen)}>
             <Icon name="globe" /> Map layers <Icon name="chevron" width="14" height="14" />
           </button>
-          {layersOpen && <div className="flex gap-2.5 p-[0_14px_14px] [&_button]:grid [&_button]:gap-1.5 [&_button]:rounded-lg [&_button]:p-1 [&_button]:text-[11px] [&_button[aria-pressed='true']]:bg-muted [&_button[aria-pressed='true']]:[outline:2px_solid_#4d863a] [&_button[aria-pressed='true']]:-outline-offset-2" aria-label="Map layers">
+          {layersOpen && <div className="flex gap-2.5 p-[0_14px_14px] [&_button]:grid [&_button]:gap-1.5 [&_button]:rounded-lg [&_button]:p-1 [&_button]:text-[12px] [&_button[aria-pressed='true']]:bg-muted [&_button[aria-pressed='true']]:[outline:2px_solid_#4d863a] [&_button[aria-pressed='true']]:-outline-offset-2" aria-label="Map layers">
             {(thunderforestApiKey ? ["Outdoors", "Street"] : ["Street"]).map((name) => <button type="button" key={name} aria-pressed={activeLayer === name} disabled={Boolean(status)}
               onClick={() => {
                 const map = mapRef.current;

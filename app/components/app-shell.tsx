@@ -4,7 +4,7 @@ import { Icon } from "./icon";
 import { ThemeToggle } from "./theme";
 
 export function Brand() {
-  return <Link to="/" className="inline-flex shrink-0 text-foreground text-[19px] font-[650] tracking-[-.8px]" aria-label="Kondo home">kondo</Link>;
+  return <Link to="/" className="inline-flex shrink-0 text-foreground text-[20px] font-[650] tracking-[-.8px]" aria-label="Kondo home">kondo</Link>;
 }
 
 export function AppShell({ user, trip, mobileNavigation, children }: {
@@ -36,14 +36,14 @@ export function AppShell({ user, trip, mobileNavigation, children }: {
     };
   }, [menuOpen]);
 
-  const breadcrumb = <nav className="flex min-w-0 items-center gap-2.5 text-[12px] [&_a]:shrink-0 [&_a]:text-muted-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground [&_a:hover]:text-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [@media(max-width:_760px)]:order-3 [@media(max-width:_760px)]:w-full" aria-label="Breadcrumb">
+  const breadcrumb = <nav className="flex min-w-0 items-center gap-2.5 text-[13px] [&_a]:shrink-0 [&_a]:text-muted-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground [&_a:hover]:text-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [@media(max-width:_760px)]:order-3 [@media(max-width:_760px)]:w-full" aria-label="Breadcrumb">
     <Link to="/" aria-current={trip ? undefined : "page"}>All trips</Link>
     {trip && <><Icon name="chevron" width="13" height="13" /><span aria-current="page">{trip.title}</span></>}
   </nav>;
   const account = <div className="flex shrink-0 items-center gap-3 ml-auto [@media(max-width:_760px)]:gap-1.5">
     <ThemeToggle />
     <div className="flex items-center gap-2.25">
-      <span className="max-w-30 overflow-hidden text-muted-foreground text-[12px] text-ellipsis whitespace-nowrap [@media(max-width:_760px)]:hidden" title={user.email}>{user.name}</span>
+      <span className="max-w-30 overflow-hidden text-muted-foreground text-[13px] text-ellipsis whitespace-nowrap [@media(max-width:_760px)]:hidden" title={user.email}>{user.name}</span>
       <Form action="/sign-out" method="post"><button type="submit" className="grid w-8 h-8 place-items-center rounded-md text-muted-foreground [&:hover]:bg-muted [&:hover]:text-foreground" aria-label="Sign out" title="Sign out"><Icon name="logout" /></button></Form>
     </div>
   </div>;

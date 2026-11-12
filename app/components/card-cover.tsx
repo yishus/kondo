@@ -62,7 +62,7 @@ function GooglePlaceCover({ card }: { card: TripCard }) {
       aria-label={`Open the source photo for ${card.title} on Google Maps`}
     >
       <img key={photo.imageUrl} src={photo.imageUrl} alt={`${card.title} from Google Maps`} className={coverClassName()} loading="lazy" onError={() => { setFailed(true); void refresh(); }} />
-      <span className="absolute right-1.5 bottom-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white group-hover:underline" translate="no">Google Maps ↗</span>
+      <span className="absolute right-1.5 bottom-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold text-white group-hover:underline" translate="no">Google Maps ↗</span>
     </a>
   );
 }

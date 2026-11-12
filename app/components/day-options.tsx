@@ -74,11 +74,11 @@ export function DayOptions({ dayId, dateLabel, timezone, tripTimezone, refreshin
           : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
         items[index]?.focus();
       }}>
-      <button type="button" role="menuitem" tabIndex={-1} className="flex items-center gap-2 w-full py-2.25 px-2.5 rounded-[5px] text-[12px] text-left [&:hover:not(:disabled)]:bg-muted focus-visible:bg-muted disabled:opacity-[.4] disabled:cursor-wait" disabled={refreshDisabled}
+      <button type="button" role="menuitem" tabIndex={-1} className="flex items-center gap-2 w-full py-2.25 px-2.5 rounded-[5px] text-[13px] text-left [&:hover:not(:disabled)]:bg-muted focus-visible:bg-muted disabled:opacity-[.4] disabled:cursor-wait" disabled={refreshDisabled}
         onClick={() => { closeMenu(); onRefresh(); }}>
         <Icon name="clock" width="15" height="15" />{refreshing ? "Estimating…" : "Refresh times"}
       </button>
-      <button type="button" role="menuitem" tabIndex={-1} className="flex items-center gap-2 w-full py-2.25 px-2.5 rounded-[5px] text-[12px] text-left [&:hover:not(:disabled)]:bg-muted focus-visible:bg-muted disabled:opacity-[.4] disabled:cursor-wait"
+      <button type="button" role="menuitem" tabIndex={-1} className="flex items-center gap-2 w-full py-2.25 px-2.5 rounded-[5px] text-[13px] text-left [&:hover:not(:disabled)]:bg-muted focus-visible:bg-muted disabled:opacity-[.4] disabled:cursor-wait"
         onClick={() => { closeMenu(); setEditingTimezone(true); }}>
         <Icon name="globe" width="15" height="15" />Set time zone
       </button>
@@ -120,16 +120,16 @@ function DayTimezoneDialog({ dayId, dateLabel, timezone, tripTimezone, onClose }
     }
   }, [busy, fetcher.data, onClose]);
 
-  return <dialog ref={dialog} className="w-full max-h-[calc(100dvh-32px)] overflow-y-auto p-5 border border-border rounded-[10px] bg-surface text-foreground text-[13px] shadow-[0_8px_36px_rgb(0_0_0/12%)] [dialog]:fixed [dialog]:inset-0 [dialog]:w-[calc(100%-32px)] [dialog]:m-auto backdrop:[background:rgb(0_0_0/25%)] max-w-sm" aria-labelledby={id}
+  return <dialog ref={dialog} className="w-full max-h-[calc(100dvh-32px)] overflow-y-auto p-5 border border-border rounded-[10px] bg-surface text-foreground text-[14px] shadow-[0_8px_36px_rgb(0_0_0/12%)] [dialog]:fixed [dialog]:inset-0 [dialog]:w-[calc(100%-32px)] [dialog]:m-auto backdrop:[background:rgb(0_0_0/25%)] max-w-sm" aria-labelledby={id}
     onCancel={(event) => { event.preventDefault(); if (!busy) closeDialog(); }}
     onClick={(event) => {
       if (event.target !== event.currentTarget || busy) return;
       const rect = event.currentTarget.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeDialog();
     }}>
-    <div className="flex [align-items:start] justify-between gap-3 mb-5 [&_h2]:pt-1 [&_h2]:text-[15px] [&_h2]:font-[550] [&_h2]:tracking-[-.02em] [&_p]:mb-0.5 [&_p]:text-muted-foreground [&_p]:text-[11px]">
+    <div className="flex [align-items:start] justify-between gap-3 mb-5 [&_h2]:pt-1 [&_h2]:text-[16px] [&_h2]:font-[550] [&_h2]:tracking-[-.02em] [&_p]:mb-0.5 [&_p]:text-muted-foreground [&_p]:text-[12px]">
       <div><h2 id={id}>Day time zone</h2><p>{dateLabel}</p></div>
-      <button type="button" className="grid w-8 h-8 place-items-center rounded-md text-muted-foreground [&:hover]:bg-muted [&:hover]:text-foreground text-[20px] leading-none" aria-label="Close day time zone" disabled={busy} onClick={closeDialog}>×</button>
+      <button type="button" className="grid w-8 h-8 place-items-center rounded-md text-muted-foreground [&:hover]:bg-muted [&:hover]:text-foreground text-[21px] leading-none" aria-label="Close day time zone" disabled={busy} onClick={closeDialog}>×</button>
     </div>
     <fetcher.Form method="post" className="grid min-w-0 gap-4.5" onSubmit={() => { submitted.current = true; }}>
       <input type="hidden" name="intent" value="update-day-timezone" />
@@ -138,8 +138,8 @@ function DayTimezoneDialog({ dayId, dateLabel, timezone, tripTimezone, onClose }
       <p className="text-xs text-muted-foreground">Leave blank to use the trip default{tripTimezone ? ` (${tripTimezone})` : ""}.</p>
       {fetcher.data?.error && <p role="alert" className="text-xs text-destructive">{fetcher.data.error}</p>}
       <div className="flex flex-wrap [justify-content:end] gap-1.5 pt-4 border-t border-t-border">
-        <button type="button" className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[12px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed" disabled={busy} onClick={closeDialog}>Cancel</button>
-        <button className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-primary-foreground text-[12px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-primary-hover [&:hover:not(:disabled)]:text-primary-foreground disabled:opacity-[.45] disabled:cursor-not-allowed bg-primary" disabled={busy}>{busy ? "Saving…" : "Save time zone"}</button>
+        <button type="button" className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed" disabled={busy} onClick={closeDialog}>Cancel</button>
+        <button className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-primary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-primary-hover [&:hover:not(:disabled)]:text-primary-foreground disabled:opacity-[.45] disabled:cursor-not-allowed bg-primary" disabled={busy}>{busy ? "Saving…" : "Save time zone"}</button>
       </div>
     </fetcher.Form>
   </dialog>;

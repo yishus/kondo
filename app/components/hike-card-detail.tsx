@@ -29,7 +29,7 @@ export function HikeCardDetail({ card, tripId, onClose }: { card: TripCard; trip
     };
   }, []);
   return createPortal(<dialog ref={dialog} aria-labelledby={headingId}
-    className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-xl border border-border bg-surface p-4 text-[13px] text-foreground shadow-xl backdrop:bg-black/30 sm:p-5"
+    className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-xl border border-border bg-surface p-4 text-[14px] text-foreground shadow-xl backdrop:bg-black/30 sm:p-5"
     onCancel={(event) => { event.preventDefault(); onClose(); }}
     onClick={(event) => { if (event.target === event.currentTarget) {
       const bounds = event.currentTarget.getBoundingClientRect();

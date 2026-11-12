@@ -5,7 +5,7 @@ import { hikeProfilePoints, nearestProfilePoint, type HikeProfilePoint } from ".
 export function HikeElevationProfile({ track, compact = false, wide = false, onHighlight }: { track: HikeTrack; compact?: boolean; wide?: boolean; onHighlight?: (point: HikeProfilePoint | null) => void }) {
   const hintId = useId();
   const svgRef = useRef<SVGSVGElement>(null);
-  const [labelSize, setLabelSize] = useState(10);
+  const [labelSize, setLabelSize] = useState(11);
   const [chartWidth, setChartWidth] = useState(800);
   const points = useMemo(() => hikeProfilePoints(track), [track]);
   const [selected, setSelected] = useState<HikeProfilePoint | null>(null);
@@ -58,7 +58,7 @@ export function HikeElevationProfile({ track, compact = false, wide = false, onH
       // Keep labels readable as the panel changes width.
       if (entry.contentRect.width > 0) {
         if (wide) setChartWidth(entry.contentRect.width);
-        setLabelSize(wide ? 12 : 10 * 400 / entry.contentRect.width);
+        setLabelSize(wide ? 13 : 11 * 400 / entry.contentRect.width);
       }
     });
     resize.observe(svg);

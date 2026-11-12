@@ -397,12 +397,12 @@ function UnscheduledColumn({ column, onAddCard, onOpenCard, onRequestMove, movin
   return (
     <section className="min-w-0" aria-label="Unscheduled cards">
       <div className="flex items-center justify-between gap-2 min-h-9.5 p-[0_6px_8px] border-b border-b-border [&_>_svg]:hidden">
-        <h2 className="flex items-center gap-2 py-1 text-[13px] font-semibold"><Icon name="compass" width="16" height="16" className="text-muted-foreground" />Unscheduled</h2>
-        <span className="inline-grid min-w-5 h-5 place-items-center p-[0_4px] text-muted-foreground text-[11px] font-normal tabular-nums bg-surface" aria-label={`${column.cards.length} cards`}>
+        <h2 className="flex items-center gap-2 py-1 text-[14px] font-semibold"><Icon name="compass" width="16" height="16" className="text-muted-foreground" />Unscheduled</h2>
+        <span className="inline-grid min-w-5 h-5 place-items-center p-[0_4px] text-muted-foreground text-[12px] font-normal tabular-nums bg-surface" aria-label={`${column.cards.length} cards`}>
           {column.cards.length}
         </span>
       </div>
-      <p className="mt-3 px-1 text-[11px] leading-relaxed text-muted-foreground">Park ideas here. Pick a day when you’re ready.</p>
+      <p className="mt-3 px-1 text-[12px] leading-relaxed text-muted-foreground">Park ideas here. Pick a day when you’re ready.</p>
       <div className="grid">
         {column.cards.map((card) => (
           <CardDropSlot key={card.id} destination={{ ...destination, beforeCardId: card.id }} label={`Before ${card.title}, Unscheduled`} disabled={moving}>
@@ -413,7 +413,7 @@ function UnscheduledColumn({ column, onAddCard, onOpenCard, onRequestMove, movin
           {column.cards.length === 0 && (
             <p className="mb-2 rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">Drop cards here to plan them later.</p>
           )}
-          <button className="inline-flex min-h-8.5 shrink-0 items-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[12px] font-medium leading-normal transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed w-full justify-start text-left" type="button" aria-haspopup="dialog" onClick={() => onAddCard(column.id)}>
+          <button className="inline-flex min-h-8.5 shrink-0 items-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[13px] font-medium leading-normal transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed w-full justify-start text-left" type="button" aria-haspopup="dialog" onClick={() => onAddCard(column.id)}>
             <span aria-hidden="true">＋</span> Add card
           </button>
         </CardDropSlot>
@@ -424,7 +424,7 @@ function UnscheduledColumn({ column, onAddCard, onOpenCard, onRequestMove, movin
 
 function EstimateLabel({ time, explanation }: { time: string; explanation: string }) {
   return (
-    <div className="flex items-center gap-[0.65rem] p-[0.25rem_0.35rem_0.8rem] text-muted-foreground text-[0.7rem] tabular-nums" title={explanation}>
+    <div className="flex items-center gap-[0.65rem] p-[0.25rem_0.35rem_0.8rem] text-muted-foreground text-[calc(0.7rem+1px)] tabular-nums" title={explanation}>
       <span className="flex-1 h-px bg-border" aria-hidden="true" />
       <span aria-label={`Estimated time ${time}. ${explanation}`}>≈ {time}</span>
       <span className="flex-1 h-px bg-border" aria-hidden="true" />
@@ -495,7 +495,7 @@ function DayColumn({
         >
           {firstActivityIndex === -1 && startLabel}
           <EstimateLabels labels={estimateSlots[column.cards.length]} />
-          <button className="inline-flex min-h-8.5 shrink-0 items-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[12px] font-medium leading-normal transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed w-full justify-start text-left" type="button" aria-haspopup="dialog" onClick={() => onAddCard(column.id)}>
+          <button className="inline-flex min-h-8.5 shrink-0 items-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[13px] font-medium leading-normal transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed w-full justify-start text-left" type="button" aria-haspopup="dialog" onClick={() => onAddCard(column.id)}>
             <span aria-hidden="true">＋</span> Add card
           </button>
         </CardDropSlot>
@@ -512,7 +512,7 @@ function DayColumn({
       <div className="flex items-center justify-between gap-2 min-h-9.5 p-[0_6px_8px] border-b border-b-border [&_>_svg]:hidden">
         <Icon name="calendar" width="16" height="16" className="shrink-0 text-muted-foreground" />
         <input
-          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-1 text-[13px] font-semibold text-foreground outline-none transition hover:bg-surface/60 focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive disabled:cursor-wait"
+          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-1 text-[14px] font-semibold text-foreground outline-none transition hover:bg-surface/60 focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive disabled:cursor-wait"
           type="date"
           value={displayedDate}
           disabled={fetcher.state !== "idle"}
@@ -541,14 +541,14 @@ function DayColumn({
             deviceTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           }, { method: "post" })} />
         <span
-          className="inline-grid min-w-5 h-5 place-items-center p-[0_4px] text-muted-foreground text-[11px] font-normal tabular-nums shrink-0 bg-surface"
+          className="inline-grid min-w-5 h-5 place-items-center p-[0_4px] text-muted-foreground text-[12px] font-normal tabular-nums shrink-0 bg-surface"
           aria-label={`${column.cards.length} cards`}
         >
           {column.cards.length}
         </span>
       </div>
 
-      <p className="mt-3 px-1 text-[11px] leading-relaxed text-muted-foreground">{column.effectiveTimezone ?? "Time zone not set"}{column.timezone ? " · Day override" : " · Trip default"}</p>
+      <p className="mt-3 px-1 text-[12px] leading-relaxed text-muted-foreground">{column.effectiveTimezone ?? "Time zone not set"}{column.timezone ? " · Day override" : " · Trip default"}</p>
 
       {error && (
         <p className="mb-3 px-1 text-xs font-medium text-destructive" id={errorId}>
@@ -562,11 +562,11 @@ function DayColumn({
     </section>
     {confirmedStays.filter((stay) => stay.checkIn <= displayedDate && displayedDate < stay.checkOut).map((stay) => (
       <article key={stay.id} aria-label={`Confirmed accommodation: ${stay.name}`} className="min-w-0 p-4 border border-border rounded-[7px] bg-surface shadow-(--shadow)">
-        <p className="flex items-center gap-1.5 text-muted-foreground text-[11px] font-normal"><Icon name="bed" width="13" height="13" />Confirmed stay</p>
-        <h3 className="mt-2 text-[13px] font-medium wrap-break-word">{stay.name}</h3>
+        <p className="flex items-center gap-1.5 text-muted-foreground text-[12px] font-normal"><Icon name="bed" width="13" height="13" />Confirmed stay</p>
+        <h3 className="mt-2 text-[14px] font-medium wrap-break-word">{stay.name}</h3>
         <div className="flex flex-wrap items-center justify-between gap-2 mt-3.5 pt-2.5 border-t border-t-border text-xs text-secondary-foreground">
           <a href={stay.mapsUrl} target="_blank" rel="noreferrer" draggable={false} className="hover:underline">Google Maps ↗</a>
-          <Link to={`/trips/${encodeURIComponent(tripId)}/accommodations?edit=${encodeURIComponent(stay.id)}`} draggable={false} aria-label={`Edit ${stay.name}`} className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[12px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed">Edit</Link>
+          <Link to={`/trips/${encodeURIComponent(tripId)}/accommodations?edit=${encodeURIComponent(stay.id)}`} draggable={false} aria-label={`Edit ${stay.name}`} className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed">Edit</Link>
         </div>
       </article>
     ))}
@@ -779,7 +779,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
         <section aria-label="Add a day" className="min-w-0 [@media(max-width:_760px)]:snap-start">
           <div className="flex min-h-9.5 items-center gap-2 border-b border-border p-[0_6px_8px]">
             <Icon name="plus" width="16" height="16" className="text-muted-foreground" />
-            <h2 className="py-1 text-[13px] font-semibold">Add a day</h2>
+            <h2 className="py-1 text-[14px] font-semibold">Add a day</h2>
           </div>
           <addDayFetcher.Form id="add-trip-day" method="post" className="mt-3 grid gap-3 rounded-lg border border-dashed border-border bg-surface p-4">
             <input name="intent" type="hidden" value="add-day" />
@@ -789,7 +789,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
               name="date"
               type="date"
               aria-label="Add a day"
-              className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] aria-invalid:border-destructive [@media(max-width:_760px)]:min-h-11 [@media(max-width:_760px)]:text-base"
+              className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] aria-invalid:border-destructive [@media(max-width:_760px)]:min-h-11 [@media(max-width:_760px)]:text-base"
               value={selectedDate}
               aria-describedby={addError ? "date-error" : undefined}
               aria-invalid={Boolean(addError)}
@@ -798,7 +798,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
                 setAddServerError(null);
               }}
             />
-            <button type="submit" className="inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.75 text-[12px] font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-[.45] [@media(max-width:_760px)]:min-h-11" disabled={!selectedDate || dateAlreadyAdded || addDayFetcher.state !== "idle"}>
+            <button type="submit" className="inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.75 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-[.45] [@media(max-width:_760px)]:min-h-11" disabled={!selectedDate || dateAlreadyAdded || addDayFetcher.state !== "idle"}>
               <Icon name="plus" width="16" height="16" />{addDayFetcher.state === "idle" ? "Add day" : "Adding…"}
             </button>
             {addError && <p role="alert" id="date-error" className="text-sm font-medium text-destructive">{addError}</p>}
@@ -817,7 +817,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
           }}
         >
           <section
-            className="max-h-[calc(100dvh-32px)] overflow-y-auto p-5 border border-border rounded-[10px] bg-surface text-foreground text-[13px] shadow-[0_8px_36px_rgb(0_0_0/12%)] min-w-0 w-full max-w-full sm:w-3xl sm:max-w-9/10 [@media(max-width:_760px)]:w-full [@media(max-width:_760px)]:max-w-full [@media(max-width:_760px)]:h-dvh [@media(max-width:_760px)]:max-h-dvh [@media(max-width:_760px)]:rounded-none [@media(max-width:_760px)]:border-0 [@media(max-width:_760px)]:pt-[max(1.25rem,env(safe-area-inset-top))] [@media(max-width:_760px)]:[&_button]:min-h-11 [@media(max-width:_760px)]:[&_:is(input,select,textarea)]:text-[13px]"
+            className="max-h-[calc(100dvh-32px)] overflow-y-auto p-5 border border-border rounded-[10px] bg-surface text-foreground text-[14px] shadow-[0_8px_36px_rgb(0_0_0/12%)] min-w-0 w-full max-w-full sm:w-3xl sm:max-w-9/10 [@media(max-width:_760px)]:w-full [@media(max-width:_760px)]:max-w-full [@media(max-width:_760px)]:h-dvh [@media(max-width:_760px)]:max-h-dvh [@media(max-width:_760px)]:rounded-none [@media(max-width:_760px)]:border-0 [@media(max-width:_760px)]:pt-[max(1.25rem,env(safe-area-inset-top))] [@media(max-width:_760px)]:[&_button]:min-h-11 [@media(max-width:_760px)]:[&_:is(input,select,textarea)]:text-[14px]"
             role="dialog"
             aria-modal="true"
             aria-label={activeCard.mode === "create" ? "Add card" : "Card details"}
@@ -832,7 +832,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
             }}
           >
             <div className="mb-5 flex items-start justify-between gap-3">
-              {activeCard.mode === "create" ? <h2 className="pt-1 text-[18px] font-[550] tracking-[-.02em]">Add card</h2> : <CardEditorTitle
+              {activeCard.mode === "create" ? <h2 className="pt-1 text-[19px] font-[550] tracking-[-.02em]">Add card</h2> : <CardEditorTitle
                 key={activeCardKey}
                 value={cardDraft.type === "transport"
                   ? [cardDraft.startLocationName || cardDraft.startLocation, cardDraft.endLocationName || cardDraft.endLocation].filter(Boolean).join(" → ") || "Transport"
@@ -881,9 +881,9 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
 
               <div id="card-details-panel" role={activeCard.mode === "edit" ? "tabpanel" : undefined} aria-labelledby={activeCard.mode === "edit" ? "card-details-tab" : undefined} hidden={cardPanel !== "details"}>
               <div className="grid min-w-0 gap-4.5">
-                {activeCard.mode === "edit" && <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${cardTypePillClasses[cardDraft.type]}`} aria-label="Card type">{cardTypes[cardDraft.type]}</span>}
+                {activeCard.mode === "edit" && <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[12px] font-medium ${cardTypePillClasses[cardDraft.type]}`} aria-label="Card type">{cardTypes[cardDraft.type]}</span>}
                 {activeCard.mode === "create" && <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground">Card type
-                  <select className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] font-normal" value={cardDraft.type}
+                  <select className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal" value={cardDraft.type}
                     onChange={(event) => { setCardDraft((draft) => ({ ...draft, type: event.target.value as CardType })); setCardPanel("details"); }}>
                     {Object.entries(cardTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
@@ -896,7 +896,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
                       if (!location.googlePlaceId) setCardDraft((draft) => ({ ...draft, title: "", locationCategory: "" }));
                     }} onPlaceSelected={(place) => setCardDraft((draft) => ({ ...draft, title: place.name, locationCategory: placeLocationCategory(place) }))} />
                   <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground">Subcategory
-                    <select className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] font-normal" name="locationCategory" value={cardDraft.locationCategory}
+                    <select className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal" name="locationCategory" value={cardDraft.locationCategory}
                       onChange={(event) => setCardDraft((draft) => ({ ...draft, locationCategory: event.target.value }))}>
                       <option value="">No subcategory</option>
                       {Object.entries(locationCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -904,19 +904,19 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
                   </label>
                   <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground" htmlFor="card-title">
                     <span>Title <span className="font-normal text-muted-foreground">(optional with Google Maps location)</span></span>
-                    <input id="card-title" name="title" ref={titleInputRef} className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] font-normal"
+                    <input id="card-title" name="title" ref={titleInputRef} className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal"
                       value={cardDraft.title} required={!cardLocation.googlePlaceId} onChange={(event) => setCardDraft((draft) => ({ ...draft, title: event.target.value }))} />
                   </label>
                 </>}
 
                 {activeCard.mode === "create" && (cardDraft.type === "hike" || cardDraft.type === "city" || cardDraft.type === "event") && <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground" htmlFor="card-title">
                   {cardDraft.type === "city" ? "City / area / region name" : "Title"}
-                  <input id="card-title" name="title" ref={titleInputRef} className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] font-normal"
+                  <input id="card-title" name="title" ref={titleInputRef} className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal"
                     value={cardDraft.title} required onChange={(event) => setCardDraft((draft) => ({ ...draft, title: event.target.value }))} />
                 </label>}
 
                 {cardDraft.type === "location" && activeCard.mode === "edit" && <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground">Subcategory
-                  <select className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] font-normal" name="locationCategory" value={cardDraft.locationCategory}
+                  <select className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal" name="locationCategory" value={cardDraft.locationCategory}
                     onChange={(event) => setCardDraft((draft) => ({ ...draft, locationCategory: event.target.value }))}>
                     <option value="">No subcategory</option>
                     {Object.entries(locationCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -927,7 +927,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
                   <input type="hidden" name="transportUtcOffset" value={activeCardDate && (cardDraft.departureTime || cardDraft.arrivalTime)
                     ? new Date(`${activeCardDate}T${cardDraft.departureTime || cardDraft.arrivalTime}:00`).getTimezoneOffset() : ""} />
                   <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground">Mode of transport
-                    <select className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] font-normal" name="transportMode" value={cardDraft.transportMode}
+                    <select className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal" name="transportMode" value={cardDraft.transportMode}
                       onChange={(event) => setCardDraft((draft) => ({ ...draft, transportMode: event.target.value }))}>
                       {Object.entries(transportModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
@@ -937,7 +937,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
                       <TransportLocationPicker key={`${activeCardKey}:${field}`} tripId={trip.code ?? trip.id} name={field} label={label} value={cardDraft[field]} placeName={cardDraft[`${field}Name`]}
                         disabled={cardFetcher.state !== "idle"} onChange={(value, placeName) => setCardDraft((draft) => ({ ...draft, [field]: value, [`${field}Name`]: placeName }))} />
                       <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground">{timeLabel} time
-                        <input className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] font-normal" name={time} type="time" value={cardDraft[time]}
+                        <input className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal" name={time} type="time" value={cardDraft[time]}
                           onChange={(event) => setCardDraft((draft) => ({ ...draft, [time]: event.target.value }))} />
                       </label>
                       <TimezoneField name={zone} label={`${timeLabel} time zone (optional)`} timezone={cardDraft[zone]}
@@ -946,7 +946,7 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
                     </div>)}
                   </div>
                   <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground">Service number
-                    <input className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[13px] font-normal" name="serviceNumber" value={cardDraft.serviceNumber}
+                    <input className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal" name="serviceNumber" value={cardDraft.serviceNumber}
                       onChange={(event) => setCardDraft((draft) => ({ ...draft, serviceNumber: event.target.value }))} />
                   </label>
                   {activeCard.mode === "edit" && <>
@@ -999,20 +999,20 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
 
               <div className="flex flex-wrap [justify-content:end] gap-1.5 pt-4 border-t border-t-border [@media(max-width:_760px)]:sticky [@media(max-width:_760px)]:-bottom-5 [@media(max-width:_760px)]:-mx-5 [@media(max-width:_760px)]:bg-surface [@media(max-width:_760px)]:px-5 [@media(max-width:_760px)]:pb-[max(1rem,env(safe-area-inset-bottom))]">
                 {activeCard.mode === "edit" && (
-                  <button type="button" className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-destructive text-[12px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-destructive disabled:opacity-[.45] disabled:cursor-not-allowed mr-auto"
+                  <button type="button" className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-destructive text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-destructive disabled:opacity-[.45] disabled:cursor-not-allowed mr-auto"
                     disabled={cardFetcher.state !== "idle"} onClick={confirmDeleteCard}>
                     {cardFetcher.state !== "idle" && cardFetcher.formData?.get("intent") === "delete-card" ? "Deleting…" : "Delete card"}
                   </button>
                 )}
                 <button
-                  className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[12px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed"
+                  className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed"
                   type="button"
                   onClick={closeCard}
                 >
                   Cancel
                 </button>
                 <button
-                  className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-primary-foreground text-[12px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-primary-hover [&:hover:not(:disabled)]:text-primary-foreground disabled:opacity-[.45] disabled:cursor-not-allowed bg-primary"
+                  className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-primary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-primary-hover [&:hover:not(:disabled)]:text-primary-foreground disabled:opacity-[.45] disabled:cursor-not-allowed bg-primary"
                   type="submit"
                   disabled={
                     (cardDraft.type === "transport" ? !cardDraft.startLocation.trim() || !cardDraft.endLocation.trim()

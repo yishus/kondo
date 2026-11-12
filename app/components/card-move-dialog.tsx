@@ -16,7 +16,7 @@ export function CardMoveDialog({ card, columns, onMove, onClose }: {
   const index = source?.cards.findIndex((item) => item.id === card.id) ?? -1;
   const previous = source?.cards[index - 1];
   const next = source?.cards[index + 1];
-  const buttonClass = "min-h-11 rounded-md border border-border px-3 text-[13px] font-medium hover:bg-muted disabled:opacity-40";
+  const buttonClass = "min-h-11 rounded-md border border-border px-3 text-[14px] font-medium hover:bg-muted disabled:opacity-40";
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -53,7 +53,7 @@ export function CardMoveDialog({ card, columns, onMove, onClose }: {
           {columns.map((column) => <option key={column.id} value={column.id}>{column.date ? dateFormatter.format(new Date(`${column.date}T00:00:00`)) : "Unscheduled"}</option>)}
         </select>
       <p className="text-xs text-muted-foreground">The card will be added at the end of the selected day.</p>
-      <button className="min-h-11 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40" disabled={destination === card.tripDayId}>Move to day</button>
+      <button className="min-h-11 rounded-md bg-primary px-3 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40" disabled={destination === card.tripDayId}>Move to day</button>
     </form>
   </dialog>;
 }
