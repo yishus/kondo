@@ -11,7 +11,8 @@ export function useChatStream(endpoint: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => { controller.current?.abort(); controller.current = null; }, [endpoint]);
+  // Switching endpoints (another chat session) abandons any reply in flight.
+  useEffect(() => () => { controller.current?.abort(); controller.current = null; setBusy(false); }, [endpoint]);
 
   function reset() {
     setError(undefined);

@@ -147,7 +147,8 @@ export function getNotesPage(context: Readonly<RouterContextProvider>, request: 
 
 export function isTripBoardRequest(request: Request, tripId: string) {
   const pathname = new URL(request.url).pathname.replace(/\.data$/, "").replace(/\/$/, "");
-  return pathname === `/trips/${encodeURIComponent(tripId)}` || pathname === `/trips/${encodeURIComponent(tripId)}/map`;
+  return pathname === `/trips/${encodeURIComponent(tripId)}` || pathname === `/trips/${encodeURIComponent(tripId)}/map`
+    || pathname === `/trips/${encodeURIComponent(tripId)}/agent` || pathname.startsWith(`/trips/${encodeURIComponent(tripId)}/agent/`);
 }
 
 export function isAccommodationsRequest(request: Request, tripId: string) {

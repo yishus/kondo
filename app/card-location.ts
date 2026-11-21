@@ -19,6 +19,13 @@ export type PlaceSearchResponse = {
   resolved?: boolean;
 };
 
+export type PlaceSuggestion = { placeId: string; name: string; address: string };
+
+export type PlaceSuggestionResponse = {
+  suggestions: PlaceSuggestion[];
+  error: string | null;
+};
+
 export function placeLocationCategory(place: PlaceSearchResult): "food" | "place_of_interest" {
   const types = [place.primaryType ?? "", ...(place.types ?? [])];
   return types.some((type) => ["food", "restaurant", "cafe", "bakery", "bar", "meal_takeaway", "meal_delivery"].includes(type)

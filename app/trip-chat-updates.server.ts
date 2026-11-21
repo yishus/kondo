@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Database } from "./db.server";
-import { cards, tripChats, type Card } from "./db/schema";
+import { cards, tripChatSessions, type Card } from "./db/schema";
 import { readCardDetails } from "./card-types";
 import { CardChatError } from "./card-chat.server";
 import { cardUpdateChanges, cardUpdateFields, type CardUpdateField, type CardUpdateRequest, type TripCardUpdate, type TripChatMessage } from "./trip-chat";
@@ -44,8 +44,8 @@ export async function prepareCardUpdates(db: Database, tripId: string, requests:
 }
 
 /** This function is called only by the explicit Approve changes action. */
-export async function approveCardUpdate(db: Database, { tripId, userId, lockId, messages, messageId, updateId }: {
-  tripId: string; userId: string; lockId: string; messages: TripChatMessage[]; messageId: string; updateId: string;
+export async function approveCardUpdate(db: Database, { tripId, userId, sessionId, lockId, messages, messageId, updateId }: {
+  tripId: string; userId: string; sessionId: string; lockId: string; messages: TripChatMessage[]; messageId: string; updateId: string;
 }) {
   const proposal = messages.find((message) => message.id === messageId && message.role === "assistant")?.updates?.find((update) => update.id === updateId);
   if (!proposal) throw new CardChatError("That proposed update is no longer available. Reload the chat.", 404);
@@ -60,7 +60,8 @@ export async function approveCardUpdate(db: Database, { tripId, userId, lockId, 
   const next = messages.map((message) => message.id !== messageId ? message : {
     ...message, updates: message.updates?.map((update) => update.id === updateId ? { ...update, status: "applied" as const } : update),
   });
-  const scope = and(eq(tripChats.tripId, tripId), eq(tripChats.userId, userId), eq(tripChats.lockId, lockId), gt(tripChats.lockedUntil, Date.now()));
+  const scope = and(eq(tripChatSessions.id, sessionId), eq(tripChatSessions.tripId, tripId), eq(tripChatSessions.userId, userId),
+    eq(tripChatSessions.lockId, lockId), gt(tripChatSessions.lockedUntil, Date.now()));
   // Recheck ownership, the chat lock, and the exact values that were reviewed.
   // Both statements commit together; stale cards update neither the card nor the proposal.
   const [saved] = await db.batch([
@@ -70,10 +71,10 @@ export async function approveCardUpdate(db: Database, { tripId, userId, lockId, 
       eq(cards.id, proposal.cardId), eq(cards.tripId, tripId), eq(cards.type, proposal.cardType),
       proposal.tripDayId === null ? isNull(cards.tripDayId) : eq(cards.tripDayId, proposal.tripDayId),
       ...fields.map((field) => sql`coalesce(${cards[field]}, '') = ${proposal.before[field]}`),
-      sql`EXISTS (SELECT 1 FROM ${tripChats} INNER JOIN trip_owners owner
-        ON owner.trip_id = ${tripChats.tripId} AND owner.user_id = ${tripChats.userId} WHERE ${scope})`,
+      sql`EXISTS (SELECT 1 FROM ${tripChatSessions} INNER JOIN trip_owners owner
+        ON owner.trip_id = ${tripChatSessions.tripId} AND owner.user_id = ${tripChatSessions.userId} WHERE ${scope})`,
     )).returning({ id: cards.id }),
-    db.update(tripChats).set({ messages: next }).where(and(scope, sql`changes() > 0`)),
+    db.update(tripChatSessions).set({ messages: next }).where(and(scope, sql`changes() > 0`)),
   ]);
   if (!saved.length) throw new CardChatError("This card changed since the proposal. Ask chat for an updated proposal before approving.", 409);
   return next;

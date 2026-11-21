@@ -574,7 +574,7 @@ function DayColumn({
   );
 }
 
-export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.ComponentProps, "loaderData"> & { view?: "itinerary" | "map" }) {
+export function TripPage({ loaderData, view = "itinerary", sessionId }: Pick<Route.ComponentProps, "loaderData"> & { view?: "itinerary" | "map" | "agent"; sessionId?: string }) {
   const { trip, tripColumns, confirmedStays, googleMapsBrowserApiKey } = loaderData;
   const addDayFetcher = useFetcher<typeof action>();
   const cardFetcher = useFetcher<typeof action>();
@@ -612,9 +612,10 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
     movedCardRef.current = null;
   }, [moving]);
 
-  function submitMove(move: CardMove) {
+  function submitMove(move: CardMove, { followCard = true } = {}) {
     if (moving) return;
-    movedCardRef.current = move.cardId;
+    // Focus the moved card on the board, unless the card dialog still owns focus.
+    movedCardRef.current = followCard ? move.cardId : null;
     moveFetcher.submit({
       intent: "move-card",
       ...move,
@@ -745,10 +746,10 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
   return (
     <>
       {view === "map" && <CardSearch key={trip.id} tripId={trip.code ?? trip.id} columns={tripColumns} onOpenCard={openCard} />}
-      {view === "map" ? <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_--spacing(96)]">
-        <div className="min-w-0"><TripMap columns={tripColumns} apiKey={googleMapsBrowserApiKey} onOpenCard={openCard} /></div>
-        <TripChat key={trip.id} tripId={trip.code ?? trip.id} columns={tripColumns} onOpenCard={openCard} />
-      </div> : <>
+      {view === "map" ? <div className="min-w-0"><TripMap columns={tripColumns} apiKey={googleMapsBrowserApiKey} onOpenCard={openCard} /></div>
+      : view === "agent" ? <TripChat key={trip.id} tripId={trip.code ?? trip.id} columns={tripColumns} onOpenCard={openCard}
+        agentPath={`/trips/${encodeURIComponent(trip.code ?? trip.id)}/agent`} sessionId={sessionId ?? null} />
+      : <>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <p className="sr-only">Drag a card’s handle to reorder it or move it between days and Unscheduled.</p>
         <p role="status">{moving ? "Saving move…" : moveFetcher.data?.ok ? "Move saved." : ""}</p>
@@ -859,6 +860,18 @@ export function TripPage({ loaderData, view = "itinerary" }: Pick<Route.Componen
                     document.getElementById(`card-${tabs[next][0]}-tab`)?.focus();
                   }}>{label}</button>)}
               </div>
+              {activeSavedCard && <label className="ml-auto flex items-center gap-2 text-xs font-medium text-muted-foreground">Date
+                <select className="min-h-8.5 min-w-0 rounded-md border border-border bg-surface px-2 text-[13px] text-foreground disabled:opacity-[.5]"
+                  value={pendingMove?.cardId === activeSavedCard.id ? pendingMove.tripDayId : activeSavedCard.tripDayId} disabled={moving}
+                  onChange={(event) => {
+                    const tripDayId = event.target.value;
+                    submitMove({ cardId: activeSavedCard.id, fromDayId: activeSavedCard.tripDayId, tripDayId, beforeCardId: null }, { followCard: false });
+                    setActiveCard({ ...activeCard, tripDayId });
+                  }}>
+                  {tripColumns.map((column) => <option key={column.id} value={column.id}>{column.date ? formatTripDate(column.date) : "No date (Unscheduled)"}</option>)}
+                </select>
+              </label>}
+              {activeSavedCard && !moving && moveFetcher.data?.error && <p role="alert" className="basis-full text-right text-xs text-destructive">{moveFetcher.data.error}</p>}
             </div>}
 
             <div hidden={cardPanel === "chat"}>

@@ -271,13 +271,22 @@ export const cardChats = sqliteTable("card_chats", {
   index("card_chats_user_idx").on(table.userId),
 ]);
 
-export const tripChats = sqliteTable("trip_chats", {
+// Each traveler can keep several private planning conversations per trip.
+export const tripChatSessions = sqliteTable("trip_chat_sessions", {
+  id: text("id").primaryKey(),
   tripId: text("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  title: text("title").notNull().default(""),
   messages: text("messages", { mode: "json" }).$type<import("../trip-chat").TripChatMessage[]>().notNull().default([]),
   lockId: text("lock_id"),
   lockedUntil: integer("locked_until").notNull().default(0),
-}, (table) => [primaryKey({ columns: [table.tripId, table.userId] }), index("trip_chats_user_idx").on(table.userId)]);
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  index("trip_chat_sessions_owner_idx").on(table.tripId, table.userId, table.updatedAt),
+  index("trip_chat_sessions_user_idx").on(table.userId),
+  check("trip_chat_sessions_title_check", sql`length(${table.title}) <= 100`),
+]);
 
 export const tripLiveChats = sqliteTable("trip_live_chats", {
   tripId: text("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),

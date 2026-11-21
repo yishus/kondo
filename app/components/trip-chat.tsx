@@ -1,27 +1,41 @@
 import { MarkdownContent } from "./markdown-content";
 import { ChatProgress, ChatToolActivity, useChatStream } from "./chat-progress";
-import { useEffect, useRef, useState } from "react";
-import { useFetcher, useRevalidator } from "react-router";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { Link, useFetcher, useNavigate, useRevalidator } from "react-router";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { citedMarkdown, MAX_CHAT_MESSAGES, MAX_CHAT_MESSAGE_LENGTH, safeChatUrl } from "../card-chat";
 import { cardTypes } from "../card-types";
-import { cardUpdateChanges, cardUpdateFields, type TripCardUpdate, type TripChatData, type TripChatMessage, type TripCardSuggestion } from "../trip-chat";
+import { cardUpdateChanges, cardUpdateFields, MAX_CHAT_TITLE_LENGTH, type TripCardUpdate, type TripChatData, type TripChatMessage, type TripChatSessionSummary, type TripCardSuggestion } from "../trip-chat";
+import { Icon } from "./icon";
 import { UNSCHEDULED_COLUMN_ID, type TripColumn, type TripCard } from "../card-order";
 import { type CardLocation } from "../card-location";
 import { GoogleMapsPlacePicker } from "./google-maps-place-picker";
 
 const prompts = ["Suggest a few places that fit my itinerary.", "Find food stops near my planned visits.", "What is missing from this trip?"];
 
-export function TripChat({ tripId, columns, onOpenCard, live = false }: {
-  tripId: string; columns: TripColumn[]; onOpenCard?: (card: TripCard) => void; live?: boolean;
-}) {
+const smallButton = "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed";
+
+type TripChatProps = { tripId: string; columns: TripColumn[]; onOpenCard?: (card: TripCard) => void } & (
+  | { live: true; agentPath?: never; sessionId?: never }
+  /** Planning chats are separate sessions addressed by `${agentPath}/${sessionId}`; null is a new, unsaved chat. */
+  | { live?: false; agentPath: string; sessionId: string | null }
+);
+
+export function TripChat({ tripId, columns, onOpenCard, live = false, agentPath, sessionId = null }: TripChatProps) {
   const fetcher = useFetcher<TripChatData>();
   const revalidator = useRevalidator();
+  const navigate = useNavigate();
   const { load } = fetcher;
-  const endpoint = `/trips/${encodeURIComponent(tripId)}/${live ? "live/" : ""}chat`;
+  // The session whose messages are shown. It runs ahead of the URL when a first message creates a session.
+  const [currentId, setCurrentId] = useState<string | null>(live ? null : sessionId);
+  const current = useRef(currentId);
+  const loadedFor = useRef<string | null | undefined>(undefined);
+  const [sessions, setSessions] = useState<TripChatSessionSummary[]>();
+  const chatBase = `/trips/${encodeURIComponent(tripId)}/${live ? "live/" : ""}chat`;
+  const endpoint = currentId ? `${chatBase}/${encodeURIComponent(currentId)}` : chatBase;
+  const sessionPath = (id: string | null) => id ? `${agentPath}/${encodeURIComponent(id)}` : agentPath ?? "";
   const stream = useChatStream(endpoint);
-  const initialized = useRef(false);
   const handled = useRef<string | undefined>(undefined);
   const [messages, setMessages] = useState<TripChatMessage[]>([]);
   const [available, setAvailable] = useState<boolean | undefined>(undefined);
@@ -33,16 +47,33 @@ export function TripChat({ tripId, columns, onOpenCard, live = false }: {
   const error = stream.error ?? requestError;
   const full = messages.length >= MAX_CHAT_MESSAGES;
 
+  // Follow the URL to another session (sidebar, back button, deleting the open chat).
   useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
+    if (live || sessionId === current.current) return;
+    current.current = sessionId;
+    setCurrentId(sessionId);
+    setMessages([]);
+    setLoaded(false);
+    setDraft("");
+    setRequestError(undefined);
+    stream.reset();
+  }, [live, sessionId]);
+
+  useEffect(() => {
+    if (loadedFor.current === currentId) return;
+    loadedFor.current = currentId;
     void load(endpoint);
-  }, [endpoint, load]);
+  }, [currentId, endpoint, load]);
 
   useEffect(() => {
     if (!fetcher.data) return;
     stream.reset();
     setRequestError(fetcher.data.error);
+    if (fetcher.data.sessions) setSessions(fetcher.data.sessions);
+    if (fetcher.data.deleted) {
+      if (fetcher.data.deleted === current.current) navigate(sessionPath(null), { replace: true });
+      return;
+    }
     if (fetcher.data.messages) { setMessages(fetcher.data.messages); setLoaded(true); }
     if (fetcher.data.available !== undefined) setAvailable(fetcher.data.available);
     if (fetcher.data.completed && fetcher.data.completed !== handled.current) {
@@ -59,28 +90,48 @@ export function TripChat({ tripId, columns, onOpenCard, live = false }: {
     if (busy || !available || !loaded || full || !message.trim()) return;
     setDraft(message);
     setRequestError(undefined);
+    const target = current.current;
     void stream.send(message, live ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}).then((data) => {
+      if (current.current !== target) return; // The traveler moved to another chat meanwhile.
+      if (data?.sessions) setSessions(data.sessions);
+      let adopted: Promise<void> | void = undefined;
+      if (!live && data?.sessionId && data.sessionId !== target) {
+        // Adopt the session this first message created without reloading it.
+        current.current = loadedFor.current = data.sessionId;
+        setCurrentId(data.sessionId);
+        adopted = navigate(sessionPath(data.sessionId), { replace: true, preventScrollReset: true });
+      }
       if (data?.messages) { setMessages(data.messages); setDraft(""); }
       if (data?.available !== undefined) setAvailable(data.available);
-      if (data?.tripChanged) void revalidator.revalidate();
+      // Session-only navigations skip board loaders, so refresh added cards once the URL settles.
+      if (data?.tripChanged) void Promise.resolve(adopted).then(() => revalidator.revalidate());
     });
   }
 
-  return (
-    <section className={`text-[14px] min-w-0 rounded-xl border border-border bg-surface p-4 ${live ? "mx-auto w-full max-w-3xl md:p-5" : "xl:sticky xl:top-4"}`} aria-label="Chat about this trip">
+  const currentTitle = sessions?.find((session) => session.id === currentId)?.title || (currentId ? "Untitled chat" : "New chat");
+  const panel = (
+    <section className="text-[14px] min-w-0 rounded-xl border border-border bg-surface p-4 mx-auto w-full max-w-3xl md:p-5" aria-label="Chat about this trip">
       <div className="flex justify-between items-center gap-3 [&_h3]:font-semibold [&_p]:text-muted-foreground [&_p]:text-[12px] [&_p]:leading-[1.6]">
-        <div>
-          <h3>{live ? "Your travel companion" : "Ask about this trip"}</h3>
+        <div className="min-w-0">
+          <h3 className="truncate">{live ? "Your travel companion" : currentTitle}</h3>
           <p>Sol · Web search available</p>
         </div>
-        {messages.length > 0 && <button type="button" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed" disabled={busy} onClick={() => {
+        {live ? messages.length > 0 && <button type="button" className={smallButton} disabled={busy} onClick={() => {
           if (window.confirm("Clear your conversation about this trip and start a new chat?")) {
             void fetcher.submit({ intent: "clear" }, { method: "post", action: endpoint });
           }
-        }}>New chat</button>}
+        }}>New chat</button> : currentId && <div className="flex shrink-0 items-center">
+          <button type="button" className={smallButton} disabled={busy} onClick={() => {
+            const title = window.prompt("Rename this chat", currentTitle)?.trim();
+            if (title && title !== currentTitle) void fetcher.submit({ intent: "rename", title: title.slice(0, MAX_CHAT_TITLE_LENGTH) }, { method: "post", action: endpoint });
+          }}>Rename</button>
+          <button type="button" className={smallButton} disabled={busy} onClick={() => {
+            if (window.confirm(`Delete “${currentTitle}”? Cards it added to the trip are kept.`)) void fetcher.submit({ intent: "delete" }, { method: "post", action: endpoint });
+          }}>Delete</button>
+        </div>}
       </div>
       <p className="text-muted-foreground text-[12px] leading-[1.6] mt-2.5">{live ? "Ask about today, your current stop, or what’s coming up. The local time and saved itinerary are refreshed with each question." : "Plan with your whole itinerary, stays, notes, and todos. Ask Sol to add cards or suggest edits. Changes to existing cards need your approval."}</p>
-      <div className={`min-h-45 max-h-[min(48dvh,520px)] overflow-y-auto overscroll-contain m-[16px_0] pr-1 ${live ? "md:min-h-64" : ""}`} ref={log} role="log" aria-label="Conversation" aria-live="polite" aria-busy={busy}>
+      <div className={`min-h-45 ${live ? "max-h-[min(48dvh,520px)] md:min-h-64" : "max-h-[min(68dvh,760px)] md:min-h-80"} overflow-y-auto overscroll-contain m-[16px_0] pr-1`} ref={log} role="log" aria-label="Conversation" aria-live="polite" aria-busy={busy}>
         {!loaded && !error && <p className="text-muted-foreground">Loading your chat…</p>}
         {loaded && !messages.length && <div className="p-[20px_0] leading-[1.7]">
           <p>{live ? "How can I help right now?" : "Where would you like to go next?"}</p>
@@ -142,6 +193,55 @@ export function TripChat({ tripId, columns, onOpenCard, live = false }: {
       </form>
     </section>
   );
+  if (live) return panel;
+  return <div className="grid min-w-0 items-start gap-4 md:grid-cols-[--spacing(60)_minmax(0,1fr)] md:gap-6">
+    <ChatSessionList sessions={sessions} activeId={currentId} busy={busy} href={sessionPath} />
+    {panel}
+  </div>;
+}
+
+function ChatSessionList({ sessions, activeId, busy, href }: {
+  sessions: TripChatSessionSummary[] | undefined; activeId: string | null; busy: boolean; href: (id: string | null) => string;
+}) {
+  const navigate = useNavigate();
+  const label = (session: TripChatSessionSummary) => session.title || "Untitled chat";
+  // Leaving mid-reply would abandon it, so switching waits until Sol is done.
+  const guard = (event: MouseEvent) => { if (busy) event.preventDefault(); };
+  return <nav aria-label="Chats" className="min-w-0 md:sticky md:top-4">
+    <div className="flex gap-2 md:hidden">
+      <label className="sr-only" htmlFor="trip-chat-session">Chat</label>
+      <select id="trip-chat-session" className="w-full min-w-0 min-h-11 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] disabled:opacity-[.5]"
+        value={activeId ?? ""} disabled={busy} onChange={(event) => navigate(href(event.target.value || null))}>
+        <option value="">New chat</option>
+        {sessions?.map((session) => <option key={session.id} value={session.id}>{label(session)}</option>)}
+      </select>
+    </div>
+    <div className="hidden md:block">
+      <Link to={href(null)} onClick={guard} aria-disabled={busy || undefined}
+        className={`${smallButton.replace("border-transparent", "border-border")} w-full justify-start bg-surface aria-disabled:opacity-[.45] aria-disabled:cursor-not-allowed`}>
+        <Icon name="plus" width="16" height="16" />New chat
+      </Link>
+      {sessions && !sessions.length && <p className="mt-3 px-2.5 text-[12px] text-muted-foreground">Your chats will appear here.</p>}
+      <ul className="mt-3 grid max-h-[70dvh] gap-0.5 overflow-y-auto">
+        {sessions?.map((session) => <li key={session.id}>
+          <Link to={href(session.id)} onClick={guard} aria-current={session.id === activeId ? "page" : undefined} aria-disabled={busy || undefined}
+            className="block rounded-md px-2.5 py-2 text-[13px] text-secondary-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground aria-disabled:cursor-not-allowed">
+            <span className="block truncate font-medium">{label(session)}</span>
+            <span className="block text-[12px] text-muted-foreground">{formatUpdated(session.updatedAt)}</span>
+          </Link>
+        </li>)}
+      </ul>
+    </div>
+  </nav>;
+}
+
+function formatUpdated(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const today = new Date().toDateString() === date.toDateString();
+  return today
+    ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
 }
 
 function ProposedCardUpdate({ update, busy, onDecision }: {

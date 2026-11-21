@@ -1,12 +1,13 @@
 import { redirectLegacyTripUrl, resolveTripId } from "../trip-url.server";
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
-import { data, Link, NavLink, Outlet } from "react-router";
+import { data, Link, NavLink, Outlet, redirect } from "react-router";
 import type { Route } from "./+types/trip-layout";
 import { requireTripOwner, requireUser } from "../auth.server";
 import { getDb } from "../db.server";
 import { getAccommodationsPage, getNotesPage, getTripPage, isAccommodationsRequest, isNotesRequest, isTripBoardRequest } from "../trip-page.server";
 import { trips } from "../db/schema";
+import { deleteTrip } from "../trip-delete.server";
 import { formatTripDates } from "../trip-dates";
 import { loadTripHeader } from "../trip-data.server";
 import { AppShell } from "../components/app-shell";
@@ -30,6 +31,10 @@ export async function action({ params, request }: Route.ActionArgs) {
     if (title.length > 100) return data({ ok: false as const, error: "Keep the title under 100 characters." }, { status: 400 });
     await db.update(trips).set({ title }).where(eq(trips.id, tripId));
     return { ok: true as const, error: null };
+  }
+  if (intent === "delete-trip") {
+    await deleteTrip(db, env.ATTACHMENTS, tripId);
+    return redirect("/");
   }
   if (intent !== "update-timezone") return data({ ok: false as const, error: "Unknown action." }, { status: 400 });
   const result = readTimezone(form.get("timezone"));
@@ -77,7 +82,7 @@ export default function TripLayout({ loaderData: { trip, dates, currentUser } }:
     </header>
     <div className="flex [align-items:start] mb-6.5">
     <nav aria-label="Trip tabs" className="flex gap-1 max-w-full overflow-x-auto p-0.75 border border-border rounded-lg bg-surface shadow-(--shadow) [@media(max-width:_760px)]:w-full [@media(max-width:_760px)]:flex-col [@media(max-width:_760px)]:border-0 [@media(max-width:_760px)]:p-0 [@media(max-width:_760px)]:shadow-none [@media(max-width:_760px)]:[&_a]:min-h-11">
-      {([[base, "Itinerary", "board"], [`${base}/map`, "Map", "pin"], [`${base}/accommodations`, "Accommodations", "bed"], [`${base}/notes`, "Notes", "notes"], [`${base}/settings`, "Settings", "settings"]] satisfies [string, string, IconName][]).map(([to, label, icon]) => <NavLink key={to} end to={to} className="flex shrink-0 items-center gap-1.75 py-1.75 px-2.5 rounded-[5px] text-muted-foreground text-[13px] font-medium [&:hover]:bg-muted [&:hover]:text-foreground [&.active]:bg-muted [&.active]:text-foreground [@media(max-width:_760px)]:px-2"><Icon name={icon} width="16" height="16" />{label}</NavLink>)}
+      {([[base, "Itinerary", "board"], [`${base}/map`, "Map", "pin"], [`${base}/agent`, "Agent", "sparkle"], [`${base}/accommodations`, "Accommodations", "bed"], [`${base}/notes`, "Notes", "notes"], [`${base}/settings`, "Settings", "settings"]] satisfies [string, string, IconName][]).map(([to, label, icon]) => <NavLink key={to} end={!to.endsWith("/agent")} to={to} className="flex shrink-0 items-center gap-1.75 py-1.75 px-2.5 rounded-[5px] text-muted-foreground text-[13px] font-medium [&:hover]:bg-muted [&:hover]:text-foreground [&.active]:bg-muted [&.active]:text-foreground [@media(max-width:_760px)]:px-2"><Icon name={icon} width="16" height="16" />{label}</NavLink>)}
     </nav>
     </div>
   </>;

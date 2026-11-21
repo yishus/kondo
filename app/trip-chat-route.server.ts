@@ -2,15 +2,15 @@ import { resolveTripId } from "./trip-url.server";
 import { chatStreamResponse } from "./chat-stream.server";
 import type { ChatProgress, ChatToolCall } from "./chat-stream";
 import { env } from "cloudflare:workers";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { data } from "react-router";
 import { requireTripOwner } from "./auth.server";
 import { getDb } from "./db.server";
-import { tripChats as planningTripChats, tripLiveChats, cards, tripDays, rateLimit } from "./db/schema";
+import { tripChatSessions, tripLiveChats, cards, tripDays, rateLimit } from "./db/schema";
 import { MAX_CHAT_MESSAGES, MAX_CHAT_MESSAGE_LENGTH, type ChatMessage } from "./card-chat";
 import { CardChatError } from "./card-chat.server";
 import { generateTripChatReply, loadTripChatContext } from "./trip-chat.server";
-import { type TripChatData, type TripChatMessage } from "./trip-chat";
+import { chatTitle, MAX_CHAT_SESSIONS, MAX_CHAT_TITLE_LENGTH, type TripChatData, type TripChatMessage, type TripChatSessionSummary } from "./trip-chat";
 import { readCardLocation } from "./card-location";
 import { photoForCardLocation } from "./place-photo.server";
 import { UNSCHEDULED_COLUMN_ID } from "./card-order";
@@ -21,25 +21,45 @@ import { MAX_ADDED_CHAT_CARDS, prepareChatCards, readSuggestedCardDetails, saveP
 import { searchPlaces } from "./place-search.server";
 import { approveCardUpdate, prepareCardUpdates } from "./trip-chat-updates.server";
 
-type ChatRouteArgs = { request: Request; params: { tripId: string } };
+type ChatRouteArgs = { request: Request; params: { tripId: string; sessionId?: string } };
 
 const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: TripChatData, status = 200) => data(body, { status, headers });
 const apiKey = () => (env as typeof env & { OPENAI_API_KEY?: string }).OPENAI_API_KEY?.trim() ?? "";
 
-async function authorize(request: Request, tripId: string, live: boolean) {
-  const tripChats = live ? tripLiveChats : planningTripChats;
+async function authorize(request: Request, tripId: string) {
   const db = getDb(env.DB);
   tripId = await resolveTripId(db, tripId);
   const user = await requireTripOwner(request, db, tripId);
-  return { tripChats, tripId, db, userId: user.id, scope: and(eq(tripChats.tripId, tripId), eq(tripChats.userId, user.id)) };
+  return { tripId, db, userId: user.id };
+}
+
+type Db = ReturnType<typeof getDb>;
+const liveScope = (tripId: string, userId: string) => and(eq(tripLiveChats.tripId, tripId), eq(tripLiveChats.userId, userId));
+const sessionScope = (tripId: string, userId: string, sessionId: string) =>
+  and(eq(tripChatSessions.id, sessionId), eq(tripChatSessions.tripId, tripId), eq(tripChatSessions.userId, userId));
+
+function listSessions(db: Db, tripId: string, userId: string): Promise<TripChatSessionSummary[]> {
+  return db.select({ id: tripChatSessions.id, title: tripChatSessions.title, updatedAt: tripChatSessions.updatedAt })
+    .from(tripChatSessions).where(and(eq(tripChatSessions.tripId, tripId), eq(tripChatSessions.userId, userId)))
+    .orderBy(desc(tripChatSessions.updatedAt), desc(tripChatSessions.id)).limit(MAX_CHAT_SESSIONS);
 }
 
 export async function loadChat({ request, params }: ChatRouteArgs, live = false) {
-  const { db, scope, tripChats } = await authorize(request, params.tripId, live);
+  const { db, tripId, userId } = await authorize(request, params.tripId);
+  const available = Boolean(apiKey());
   try {
-    const thread = await db.select().from(tripChats).where(scope).get();
-    return reply({ messages: thread?.messages ?? [], available: Boolean(apiKey()) });
+    if (live) {
+      const thread = await db.select().from(tripLiveChats).where(liveScope(tripId, userId)).get();
+      return reply({ messages: thread?.messages ?? [], available });
+    }
+    const [sessions, thread] = await Promise.all([
+      listSessions(db, tripId, userId),
+      params.sessionId ? db.select({ messages: tripChatSessions.messages }).from(tripChatSessions).where(sessionScope(tripId, userId, params.sessionId)).get() : null,
+    ]);
+    if (!params.sessionId) return reply({ messages: [], sessions, available });
+    if (!thread) return reply({ error: "This chat was deleted or does not exist. Start a new chat to continue.", sessions, available }, 404);
+    return reply({ messages: thread.messages, sessionId: params.sessionId, sessions, available });
   } catch {
     return reply({ error: "Could not load this chat. Please try again." }, 500);
   }
@@ -50,7 +70,7 @@ export async function sendChat({ request, params }: ChatRouteArgs, live = false)
   if (request.method !== "POST") return reply({ error: "Method not allowed." }, 405);
   // Paid, cookie-authenticated calls must originate from this application.
   if (request.headers.get("Origin") !== new URL(request.url).origin) return reply({ error: "Please send your message from this app." }, 403);
-  const { tripId, db, userId, scope, tripChats } = await authorize(request, params.tripId, live);
+  const { tripId, db, userId } = await authorize(request, params.tripId);
   if (Number(request.headers.get("Content-Length")) > 64_000) return reply({ error: "That message is too long." }, 413);
   let form: FormData;
   try {
@@ -74,23 +94,66 @@ export async function sendChat({ request, params }: ChatRouteArgs, live = false)
   const intent = form.get("intent");
   const value = form.get("message");
   const message = typeof value === "string" ? value.trim() : "";
-  if (intent !== "clear" && intent !== "send" && intent !== "add" && intent !== "approve-update" && intent !== "reject-update") return reply({ error: "Unknown chat action." }, 400);
+  if (intent !== "clear" && intent !== "send" && intent !== "add" && intent !== "approve-update" && intent !== "reject-update"
+    && intent !== "rename" && intent !== "delete") return reply({ error: "Unknown chat action." }, 400);
   if (intent === "send" && (!message || message.length > MAX_CHAT_MESSAGE_LENGTH)) return reply({ error: `Enter a message of up to ${MAX_CHAT_MESSAGE_LENGTH} characters.` }, 400);
   if (live && (intent === "add" || intent === "approve-update" || intent === "reject-update")) return reply({ error: "Cards are read-only while on the trip." }, 400);
+  // The live chat is a single conversation; planning chats are separate sessions instead of being cleared.
+  if (live ? intent === "rename" || intent === "delete" : intent === "clear") return reply({ error: "Unknown chat action." }, 400);
+  let sessionId = live ? null : params.sessionId ?? null;
+  if (!live && !sessionId && intent !== "send") return reply({ error: "Choose a chat first." }, 400);
+  if (sessionId && (intent === "rename" || intent === "delete")) return manageSession(db, { tripId, userId, sessionId, intent, form });
   const timezone = readTimezone(form.get("timezone"));
   if (live && !timezone.ok) return reply({ error: timezone.error }, 400);
   const key = apiKey();
   if (intent === "send" && !key) return reply({ available: false, error: "Chat is not configured yet. Add OPENAI_API_KEY to the server to enable it." }, 503);
   const lockId = crypto.randomUUID();
   const now = Date.now();
+  const lockedUntil = now + 120_000;
   let locked = false;
+  let created = false;
+  // Writes are fenced by the lock token so a stale request can never overwrite a newer reply.
+  const saveMessages = async (messages: TripChatMessage[]) => (live
+    ? await db.update(tripLiveChats).set({ messages }).where(and(liveScope(tripId, userId), eq(tripLiveChats.lockId, lockId))).returning({ tripId: tripLiveChats.tripId })
+    : await db.update(tripChatSessions).set({ messages }).where(and(sessionScope(tripId, userId, sessionId!), eq(tripChatSessions.lockId, lockId))).returning({ tripId: tripChatSessions.tripId })
+  ).length > 0;
+  const release = async () => {
+    if (live) {
+      await db.update(tripLiveChats).set({ lockId: null, lockedUntil: 0 }).where(and(liveScope(tripId, userId), eq(tripLiveChats.lockId, lockId)));
+      return;
+    }
+    const scope = and(sessionScope(tripId, userId, sessionId!), eq(tripChatSessions.lockId, lockId));
+    // A new chat whose first reply failed has nothing to keep.
+    if (created) await db.delete(tripChatSessions).where(and(scope, sql`json_array_length(${tripChatSessions.messages}) = 0`));
+    await db.update(tripChatSessions).set({ lockId: null, lockedUntil: 0 }).where(scope);
+  };
   try {
-    const [thread] = await db.insert(tripChats).values({ tripId: tripId, userId, lockId, lockedUntil: now + 120_000 })
-      .onConflictDoUpdate({ target: [tripChats.tripId, tripChats.userId], set: { lockId, lockedUntil: now + 120_000 }, setWhere: lte(tripChats.lockedUntil, now) }).returning();
-    if (!thread) return reply({ error: "A reply is already being prepared for this trip. Please wait, then reload the chat." }, 409);
+    let thread: { messages: TripChatMessage[] } | undefined;
+    if (live) {
+      [thread] = await db.insert(tripLiveChats).values({ tripId: tripId, userId, lockId, lockedUntil })
+        .onConflictDoUpdate({ target: [tripLiveChats.tripId, tripLiveChats.userId], set: { lockId, lockedUntil }, setWhere: lte(tripLiveChats.lockedUntil, now) }).returning();
+      if (!thread) return reply({ error: "A reply is already being prepared for this trip. Please wait, then reload the chat." }, 409);
+    } else if (sessionId) {
+      [thread] = await db.update(tripChatSessions).set({ lockId, lockedUntil })
+        .where(and(sessionScope(tripId, userId, sessionId), lte(tripChatSessions.lockedUntil, now))).returning();
+      if (!thread) {
+        const exists = await db.select({ id: tripChatSessions.id }).from(tripChatSessions).where(sessionScope(tripId, userId, sessionId)).get();
+        return exists
+          ? reply({ error: "A reply is already being prepared for this chat. Please wait, then reload the chat." }, 409)
+          : reply({ error: "This chat was deleted or does not exist. Start a new chat to continue." }, 404);
+      }
+    } else {
+      const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(tripChatSessions)
+        .where(and(eq(tripChatSessions.tripId, tripId), eq(tripChatSessions.userId, userId)));
+      if (count >= MAX_CHAT_SESSIONS) return reply({ error: `You can keep up to ${MAX_CHAT_SESSIONS} chats for a trip. Delete an older chat to start a new one.` }, 400);
+      sessionId = crypto.randomUUID();
+      const at = new Date(now).toISOString();
+      [thread] = await db.insert(tripChatSessions).values({ id: sessionId, tripId, userId, title: chatTitle(message), lockId, lockedUntil, createdAt: at, updatedAt: at }).returning();
+      created = true;
+    }
     locked = true;
     if (intent === "clear") {
-      await db.update(tripChats).set({ messages: [] }).where(and(scope, eq(tripChats.lockId, lockId)));
+      await saveMessages([]);
       return reply({ messages: [], available: Boolean(key), completed: lockId });
     }
     if (intent === "approve-update" || intent === "reject-update") {
@@ -98,7 +161,7 @@ export async function sendChat({ request, params }: ChatRouteArgs, live = false)
       const updateId = form.get("updateId");
       if (typeof messageId !== "string" || typeof updateId !== "string") return reply({ error: "Choose a proposed card update." }, 400);
       if (intent === "approve-update") {
-        const messages = await approveCardUpdate(db, { tripId, userId, lockId, messages: thread.messages, messageId, updateId });
+        const messages = await approveCardUpdate(db, { tripId, userId, sessionId: sessionId!, lockId, messages: thread.messages, messageId, updateId });
         return reply({ messages, available: Boolean(key), tripChanged: true });
       }
       const proposal = thread.messages.find((message) => message.id === messageId && message.role === "assistant")?.updates?.find((update) => update.id === updateId);
@@ -107,8 +170,7 @@ export async function sendChat({ request, params }: ChatRouteArgs, live = false)
       const messages = thread.messages.map((message) => message.id !== messageId ? message : {
         ...message, updates: message.updates?.map((update) => update.id === updateId ? { ...update, status: "rejected" as const } : update),
       });
-      const saved = await db.update(tripChats).set({ messages }).where(and(scope, eq(tripChats.lockId, lockId))).returning({ tripId: tripChats.tripId });
-      if (!saved.length) throw new CardChatError("This chat changed. Reload the chat before trying again.", 409);
+      if (!await saveMessages(messages)) throw new CardChatError("This chat changed. Reload the chat before trying again.", 409);
       return reply({ messages, available: Boolean(key) });
     }
     if (intent === "add") {
@@ -137,10 +199,10 @@ export async function sendChat({ request, params }: ChatRouteArgs, live = false)
         db.insert(cards).values({
           ...d, ...location.location, googlePhoto, id: cardId, tripDayId,
           // trip_id is NOT NULL: losing the lock aborts the entire batch.
-          tripId: sql`(SELECT trip_id FROM trip_chats WHERE trip_id = ${tripId} AND user_id = ${userId} AND lock_id = ${lockId})`,
+          tripId: sql`(SELECT trip_id FROM trip_chat_sessions WHERE id = ${sessionId} AND trip_id = ${tripId} AND user_id = ${userId} AND lock_id = ${lockId})`,
           position: nextCardRank(tripId, tripDayId),
         }),
-        db.update(tripChats).set({ messages }).where(and(scope, eq(tripChats.lockId, lockId))).returning({ tripId: tripChats.tripId }),
+        db.update(tripChatSessions).set({ messages }).where(and(sessionScope(tripId, userId, sessionId!), eq(tripChatSessions.lockId, lockId))).returning({ tripId: tripChatSessions.tripId }),
       ]);
       if (!saved.length) return reply({ error: "This chat changed. Reload it before adding the card." }, 409);
       return reply({ messages, available: Boolean(key), tripChanged: true });
@@ -189,23 +251,50 @@ export async function sendChat({ request, params }: ChatRouteArgs, live = false)
       const completedTools = [...toolCalls.values()].map((tool) => tool.name === "Add itinerary cards" ? { ...tool, status: "completed" as const, detail: `${pending.length} cards added to trip` } : tool);
       const messages: TripChatMessage[] = [...thread.messages, question, { ...answer, ...(completedTools.length ? { toolCalls: completedTools } : {}), id: crypto.randomUUID(), role: "assistant", createdAt: new Date().toISOString() }];
       if (live) {
-        const saved = await db.update(tripChats).set({ messages }).where(and(scope, eq(tripChats.lockId, lockId))).returning({ tripId: tripChats.tripId });
-        if (!saved.length) throw new CardChatError("This chat changed while the answer was being prepared. Reload the chat to continue.", 409);
-      } else {
-        await savePlanningChatReply(db, { tripId, userId, lockId, messages, pending, signal });
-        for (const tool of completedTools) if (tool.name === "Add itinerary cards") emit?.({ type: "tool", tool });
+        if (!await saveMessages(messages)) throw new CardChatError("This chat changed while the answer was being prepared. Reload the chat to continue.", 409);
+        return { messages, available: true, completed: lockId, tripChanged: false };
       }
-      return { messages, available: true, completed: lockId, tripChanged: pending.length > 0 };
+      await savePlanningChatReply(db, { tripId, userId, sessionId: sessionId!, lockId, messages, pending, signal });
+      for (const tool of completedTools) if (tool.name === "Add itinerary cards") emit?.({ type: "tool", tool });
+      const sessions = await listSessions(db, tripId, userId).catch(() => undefined);
+      return { messages, available: true, completed: lockId, tripChanged: pending.length > 0, sessionId: sessionId!, sessions };
     };
     if (request.headers.get("Accept")?.includes("text/event-stream")) {
       locked = false; // The response now owns releasing the lock, including errors/cancellation.
-      return chatStreamResponse(request, run, () => db.update(tripChats).set({ lockId: null, lockedUntil: 0 }).where(and(scope, eq(tripChats.lockId, lockId))));
+      return chatStreamResponse(request, run, release);
     }
     return reply(await run());
   } catch (error) {
     if (error instanceof Response) throw error;
     return reply({ error: error instanceof CardChatError ? error.message : "Could not save this reply. Please reload the chat and try again." }, error instanceof CardChatError ? error.status : 500);
   } finally {
-    if (locked) await db.update(tripChats).set({ lockId: null, lockedUntil: 0 }).where(and(scope, eq(tripChats.lockId, lockId))).catch(() => {});
+    if (locked) await release().catch(() => {});
+  }
+}
+
+async function manageSession(db: Db, { tripId, userId, sessionId, intent, form }: {
+  tripId: string; userId: string; sessionId: string; intent: "rename" | "delete"; form: FormData;
+}) {
+  const scope = sessionScope(tripId, userId, sessionId);
+  const missing = () => reply({ error: "This chat was deleted or does not exist." }, 404);
+  try {
+    if (intent === "rename") {
+      const value = form.get("title");
+      const title = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+      if (!title || title.length > MAX_CHAT_TITLE_LENGTH) return reply({ error: `Enter a name of up to ${MAX_CHAT_TITLE_LENGTH} characters.` }, 400);
+      const saved = await db.update(tripChatSessions).set({ title }).where(scope).returning({ id: tripChatSessions.id });
+      if (!saved.length) return missing();
+      return reply({ sessionId, sessions: await listSessions(db, tripId, userId) });
+    }
+    // Deleting mid-reply would discard cards the reply is about to save.
+    const deleted = await db.delete(tripChatSessions).where(and(scope, lte(tripChatSessions.lockedUntil, Date.now()))).returning({ id: tripChatSessions.id });
+    if (!deleted.length) {
+      const exists = await db.select({ id: tripChatSessions.id }).from(tripChatSessions).where(scope).get();
+      if (exists) return reply({ error: "Wait for Sol to finish replying before deleting this chat." }, 409);
+      return missing();
+    }
+    return reply({ deleted: sessionId, sessions: await listSessions(db, tripId, userId) });
+  } catch {
+    return reply({ error: "Could not update this chat. Please try again." }, 500);
   }
 }

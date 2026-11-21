@@ -10,6 +10,7 @@ export default function TripSettings() {
   const page = useRouteLoaderData<typeof tripLoader>("routes/trip-layout");
   const timezoneFetcher = useFetcher<typeof timezoneAction>();
   const ownerFetcher = useFetcher<typeof ownersAction>();
+  const deleteFetcher = useFetcher<typeof timezoneAction>();
   if (!page) throw new Error("Trip settings require a trip.");
   const { trip, owners, currentUser } = page;
   const base = `/trips/${encodeURIComponent(trip.code ?? trip.id)}`;
@@ -51,6 +52,20 @@ export default function TripSettings() {
       </ownerFetcher.Form>
       {ownerFetcher.state === "idle" && ownerError && <p role="alert" className="mt-2 text-sm text-destructive">{ownerError}</p>}
       {ownerFetcher.state === "idle" && ownerFetcher.data?.ok && <p role="status" className="mt-2 text-sm text-success">Owner added.</p>}
+    </section>
+
+    <section aria-labelledby="trip-delete-heading" className="border-t border-border pt-8">
+      <h2 id="trip-delete-heading" className="text-[16px] font-medium tracking-[-.02em]">Delete trip</h2>
+      <p className="mt-1.5 text-muted-foreground text-[13px] leading-[1.6]">Permanently delete this trip for every owner, including its itinerary, accommodations, notes, journal and files.</p>
+      <deleteFetcher.Form action={base} method="post" className="mt-4" onSubmit={(event) => {
+        if (!window.confirm(`Delete “${trip.title}” for every owner? This cannot be undone.`)) event.preventDefault();
+      }}>
+        <input type="hidden" name="intent" value="delete-trip" />
+        <button className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-destructive rounded-md text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 disabled:opacity-[.45] disabled:cursor-not-allowed text-destructive hover:bg-destructive-soft" type="submit" disabled={deleteFetcher.state !== "idle"}>
+          {deleteFetcher.state === "idle" ? "Delete trip" : "Deleting…"}
+        </button>
+      </deleteFetcher.Form>
+      {deleteFetcher.state === "idle" && deleteFetcher.data?.error && <p role="alert" className="mt-2 text-sm text-destructive">{deleteFetcher.data.error}</p>}
     </section>
   </div>;
 }

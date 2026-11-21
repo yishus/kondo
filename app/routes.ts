@@ -16,6 +16,7 @@ export default [
   route("trips/:tripId", "routes/trip-layout.tsx", [
     index("routes/trip.tsx"),
     route("map", "routes/trip-map.tsx"),
+    route("agent/:sessionId?", "routes/trip-agent.tsx"),
     route("accommodations", "routes/accommodations.tsx"),
     route("notes", "routes/notes.tsx"),
     route("settings", "routes/trip-settings.tsx"),
@@ -25,7 +26,7 @@ export default [
   route("trips/:tripId/attachments/:attachmentId", "routes/trip-attachment.ts"),
   route("trips/:tripId/places", "routes/place-search.ts"),
   route("trips/:tripId/card-search", "routes/card-search.ts"),
-  route("trips/:tripId/chat", "routes/trip-chat.ts"),
+  route("trips/:tripId/chat/:sessionId?", "routes/trip-chat.ts"),
   route("trips/:tripId/cards/:cardId/chat", "routes/card-chat.ts"),
   route("trips/:tripId/cards/:cardId/place-photo", "routes/place-photo.ts"),
   route("trips/:tripId/cards/:cardId/attachments/:attachmentId", "routes/attachment.ts"),

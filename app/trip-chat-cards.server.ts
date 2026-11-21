@@ -1,6 +1,6 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { Database } from "./db.server";
-import { cards, tripChats, tripDays } from "./db/schema";
+import { cards, tripChatSessions, tripDays } from "./db/schema";
 import { readCardDetails } from "./card-types";
 import { readCardLocation, type CardLocation } from "./card-location";
 import { nextCardRank } from "./card-rank.server";
@@ -57,17 +57,17 @@ export async function prepareChatCards(suggestions: TripCardSuggestion[], lookup
 }
 
 /** Commit cards, any new dated columns, and the reply together, or save nothing. */
-export async function savePlanningChatReply(db: Database, { tripId, userId, lockId, messages, pending, signal }: {
-  tripId: string; userId: string; lockId: string; messages: TripChatMessage[]; pending: PendingChatCard[]; signal?: AbortSignal;
+export async function savePlanningChatReply(db: Database, { tripId, userId, sessionId, lockId, messages, pending, signal }: {
+  tripId: string; userId: string; sessionId: string; lockId: string; messages: TripChatMessage[]; pending: PendingChatCard[]; signal?: AbortSignal;
 }) {
   if (signal?.aborted) throw new CardChatError("The reply was interrupted. No cards were added.", 499);
   if (pending.length > MAX_ADDED_CHAT_CARDS) throw new CardChatError("Add up to 40 cards at a time.", 400);
   const now = Date.now();
   // trip_id is NOT NULL. A lost/expired lock or revoked ownership aborts the
   // entire transaction, including cards and new days, before a success is shown.
-  const authorizedTrip = sql<string>`(SELECT tc.trip_id FROM trip_chats tc
+  const authorizedTrip = sql<string>`(SELECT tc.trip_id FROM trip_chat_sessions tc
     INNER JOIN trip_owners owner ON owner.trip_id = tc.trip_id AND owner.user_id = tc.user_id
-    WHERE tc.trip_id = ${tripId} AND tc.user_id = ${userId} AND tc.lock_id = ${lockId} AND tc.locked_until > ${now})`;
+    WHERE tc.id = ${sessionId} AND tc.trip_id = ${tripId} AND tc.user_id = ${userId} AND tc.lock_id = ${lockId} AND tc.locked_until > ${now})`;
   const dates = [...new Set(pending.flatMap((card) => card.suggestion.date ? [card.suggestion.date] : []))];
   const statements = [
     ...dates.map((date) => db.insert(tripDays).values({ id: crypto.randomUUID(), tripId: authorizedTrip, tripDate: date })
@@ -79,10 +79,10 @@ export async function savePlanningChatReply(db: Database, { tripId, userId, lock
         position: nextCardRank(tripId, dayId),
       });
     }),
-    db.update(tripChats).set({ messages }).where(and(
-      eq(tripChats.tripId, tripId), eq(tripChats.userId, userId), eq(tripChats.lockId, lockId),
-      gt(tripChats.lockedUntil, now), eq(tripChats.tripId, authorizedTrip),
-    )).returning({ tripId: tripChats.tripId }),
+    db.update(tripChatSessions).set({ messages, updatedAt: new Date(now).toISOString() }).where(and(
+      eq(tripChatSessions.id, sessionId), eq(tripChatSessions.tripId, tripId), eq(tripChatSessions.userId, userId),
+      eq(tripChatSessions.lockId, lockId), gt(tripChatSessions.lockedUntil, now), eq(tripChatSessions.tripId, authorizedTrip),
+    )).returning({ tripId: tripChatSessions.tripId }),
   ];
   const result = await db.batch(statements as [typeof statements[number], ...typeof statements[number][]]);
   const saved = result.at(-1);

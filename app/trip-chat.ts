@@ -46,13 +46,28 @@ export function cardUpdateChanges(update: TripCardUpdate) {
   return (Object.keys(cardUpdateFields) as CardUpdateField[]).filter((field) => update.before[field] !== update.after[field])
     .map((field) => ({ field, before: update.before[field], after: update.after[field] }));
 }
+export type TripChatSessionSummary = { id: string; title: string; updatedAt: string };
 export type TripChatData = {
   messages?: TripChatMessage[];
   available?: boolean;
   error?: string;
   completed?: string;
   tripChanged?: boolean;
+  /** The planning session these messages belong to, including one created by this request. */
+  sessionId?: string;
+  sessions?: TripChatSessionSummary[];
+  /** Set when the request deleted this planning session. */
+  deleted?: string;
 };
+
+export const MAX_CHAT_SESSIONS = 50;
+export const MAX_CHAT_TITLE_LENGTH = 100;
+
+/** A one-line session name taken from the traveler's first message. */
+export function chatTitle(message: string) {
+  const line = message.replace(/\s+/g, " ").trim();
+  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
+}
 
 export function readCardUpdateRequest(value: unknown): CardUpdateRequest | null {
   if (!value || typeof value !== "object") return null;
@@ -103,9 +118,14 @@ export function shouldRevalidateTripChat(args: ShouldRevalidateFunctionArgs) {
   const base = `/trips/${encodeURIComponent(args.currentParams.tripId ?? "")}`;
   const endpoint = args.formAction ? new URL(args.formAction, args.currentUrl).pathname : null;
   if (args.currentUrl.pathname === args.nextUrl.pathname && args.currentUrl.search === args.nextUrl.search
-    && (endpoint === `${base}/chat` || endpoint === `${base}/live/chat`)
+    && (endpoint === `${base}/chat` || endpoint?.startsWith(`${base}/chat/`) || endpoint === `${base}/live/chat`)
     && args.actionResult) {
     return (args.actionResult as TripChatData).tripChanged === true;
   }
+  // Switching between Agent sessions loads messages client-side; the board data is unchanged.
+  const agent = `${base}/agent`;
+  const inAgent = (pathname: string) => pathname === agent || pathname.startsWith(`${agent}/`);
+  if (!args.formMethod && args.currentUrl.pathname !== args.nextUrl.pathname
+    && inAgent(args.currentUrl.pathname) && inAgent(args.nextUrl.pathname)) return false;
   return args.defaultShouldRevalidate;
 }
