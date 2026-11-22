@@ -1,4 +1,7 @@
 export type StayOption = { id: string; checkIn: string; checkOut: string; totalCost: string };
+export const MAX_GUEST_ADULTS = 30;
+export const MAX_GUEST_ROOMS = 10;
+
 export const currencies = ["SGD", "USD", "EUR", "GBP", "JPY", "AUD", "CAD", "NZD", "CHF", "THB", "MYR", "IDR", "KRW", "TWD", "HKD", "CNY", "INR"];
 
 export function validDate(value: string) {

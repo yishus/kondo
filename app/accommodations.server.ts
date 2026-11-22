@@ -2,8 +2,8 @@ import { and, asc, eq } from "drizzle-orm";
 import { data } from "react-router";
 import { v7 as uuidv7 } from "uuid";
 import type { Database } from "./db.server";
-import { accommodationDocuments, accommodationPlaces, accommodations, type Accommodation, type AccommodationDocument } from "./db/schema";
-import { readAccommodation } from "./accommodations";
+import { accommodationDocuments, accommodationPlaces, accommodations, trips, type Accommodation, type AccommodationDocument } from "./db/schema";
+import { MAX_GUEST_ADULTS, MAX_GUEST_ROOMS, readAccommodation } from "./accommodations";
 import { readCardLocation } from "./card-location";
 import { MAX_ATTACHMENT_SIZE } from "./attachments";
 
@@ -28,6 +28,15 @@ export async function accommodationAction(db: Database, bucket: R2Bucket, tripId
   const get = (key: string) => typeof form.get(key) === "string" ? (form.get(key) as string).trim() : "";
   const intent = get("intent");
   const name = get("name");
+  if (intent === "update-guests") {
+    const adults = Number(get("guestAdults"));
+    const rooms = Number(get("guestRooms"));
+    if (!Number.isInteger(adults) || adults < 1 || adults > MAX_GUEST_ADULTS) return fail(`Choose 1 to ${MAX_GUEST_ADULTS} adults.`);
+    if (!Number.isInteger(rooms) || rooms < 1 || rooms > MAX_GUEST_ROOMS) return fail(`Choose 1 to ${MAX_GUEST_ROOMS} rooms.`);
+    if (rooms > adults) return fail("Each room needs at least one adult.");
+    await db.update(trips).set({ guestAdults: adults, guestRooms: rooms }).where(eq(trips.id, tripId));
+    return success();
+  }
   if (intent === "add-place") {
     if (!name || name.length > 200) return fail("Enter a city, area, or region (up to 200 characters).");
     await db.insert(accommodationPlaces).values({ id: uuidv7(), tripId, name });

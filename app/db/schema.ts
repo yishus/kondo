@@ -114,7 +114,12 @@ export const trips = sqliteTable("trips", {
   title: text("title").notNull(),
   description: text("description").notNull().default(""),
   timezone: text("timezone"),
-});
+  guestAdults: integer("guest_adults").notNull().default(2),
+  guestRooms: integer("guest_rooms").notNull().default(1),
+}, (table) => [
+  check("trips_guest_adults_check", sql`${table.guestAdults} BETWEEN 1 AND 30`),
+  check("trips_guest_rooms_check", sql`${table.guestRooms} BETWEEN 1 AND 10`),
+]);
 
 // Card-order triggers advance the revision. A move claims a unique token only
 // for the revision it read, fencing every subsequent write in its atomic batch.

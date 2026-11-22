@@ -7,7 +7,7 @@ import { requireTripOwner } from "../auth.server";
 import { getDb } from "../db.server";
 import { accommodationAction } from "../accommodations.server";
 import { getAccommodationsPage } from "../trip-page.server";
-import { currencies, money, stayNights, type StayOption } from "../accommodations";
+import { currencies, MAX_GUEST_ADULTS, MAX_GUEST_ROOMS, money, stayNights, type StayOption } from "../accommodations";
 import type { Accommodation, AccommodationDocument } from "../db/schema";
 import { CardLocationPicker } from "../components/card-location";
 import { googleMapsUrl, type CardLocation } from "../card-location";
@@ -16,7 +16,7 @@ import { Icon } from "../components/icon";
 
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const { places, trip } = await getAccommodationsPage(context, request, params.tripId);
-  return { places, tripId: trip.code ?? trip.id };
+  return { places, tripId: trip.code ?? trip.id, guests: { adults: trip.guestAdults, rooms: trip.guestRooms } };
 }
 export async function action({ params, request }: Route.ActionArgs) {
   const db = getDb(env.DB);
@@ -177,7 +177,32 @@ function PlaceSection({ place, tripId, onEdit }: { place: Place; tripId: string;
   </section>;
 }
 
-export default function Accommodations({ loaderData: { places, tripId } }: Route.ComponentProps) {
+function GuestSettings({ guests }: { guests: { adults: number; rooms: number } }) {
+  const fetcher = useFetcher<typeof action>();
+  // Show the submitted values while saving, then whatever the server kept.
+  const pending = fetcher.formData;
+  const adults = pending ? Number(pending.get("guestAdults")) : guests.adults;
+  const rooms = pending ? Number(pending.get("guestRooms")) : guests.rooms;
+  const save = (next: { adults: number; rooms: number }) => fetcher.submit(
+    { intent: "update-guests", guestAdults: String(next.adults), guestRooms: String(next.rooms) }, { method: "post" });
+  return <fieldset className="mb-6 flex flex-wrap items-end gap-3">
+    <legend className="mb-2 text-secondary-foreground text-[13px] font-medium">Searching stays for</legend>
+    <label className={`${label} w-28`}>Adults
+      <select className={input} value={adults} onChange={(event) => save({ adults: Number(event.target.value), rooms: Math.min(rooms, Number(event.target.value)) })}>
+        {Array.from({ length: MAX_GUEST_ADULTS }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count}</option>)}
+      </select>
+    </label>
+    <label className={`${label} w-28`}>Rooms
+      <select className={input} value={rooms} onChange={(event) => save({ adults, rooms: Number(event.target.value) })}>
+        {Array.from({ length: MAX_GUEST_ROOMS }, (_, index) => index + 1).map((count) => <option key={count} value={count} disabled={count > adults}>{count}</option>)}
+      </select>
+    </label>
+    <p className="pb-2 text-xs text-muted-foreground" role="status">{fetcher.state !== "idle" ? "Saving…" : fetcher.data?.ok ? "Saved." : ""}</p>
+    {fetcher.state === "idle" && fetcher.data?.error && <p role="alert" className="w-full text-sm text-destructive">{fetcher.data.error}</p>}
+  </fieldset>;
+}
+
+export default function Accommodations({ loaderData: { places, tripId, guests } }: Route.ComponentProps) {
   const fetcher = useFetcher<typeof action>();
   const form = useRef<HTMLFormElement>(null);
   const submitted = useRef(false);
@@ -199,6 +224,7 @@ export default function Accommodations({ loaderData: { places, tripId } }: Route
   useEffect(() => { if (fetcher.state === "idle" && submitted.current) { submitted.current = false; if (fetcher.data?.ok) form.current?.reset(); } }, [fetcher.state, fetcher.data]);
   return <>
     <div className="mb-5"><h2 className="text-[16px] font-medium tracking-[-.02em]">A place to stay</h2><p className="mt-1.5 text-muted-foreground text-[13px] leading-[1.6]">Shortlist stays, compare dates and prices, and keep your bookings together.</p></div>
+    <GuestSettings guests={guests} />
     <fetcher.Form ref={form} method="post" className="mb-7 flex max-w-xl flex-wrap items-end gap-2" onSubmit={() => { submitted.current = true; }}>
       <input type="hidden" name="intent" value="add-place" />
       <label className="grid gap-1.5 text-secondary-foreground text-[13px] font-medium min-w-48 flex-1">City / area / region<input className={input} name="name" required maxLength={200} placeholder="e.g. Tokyo, Lake District, Tuscany" /></label>
