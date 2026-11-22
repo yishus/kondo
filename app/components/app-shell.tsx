@@ -43,7 +43,10 @@ export function AppShell({ user, trip, mobileNavigation, children }: {
   const account = <div className="flex shrink-0 items-center gap-3 ml-auto [@media(max-width:_760px)]:gap-1.5">
     <ThemeToggle />
     <div className="flex items-center gap-2.25">
-      <span className="max-w-30 overflow-hidden text-muted-foreground text-[13px] text-ellipsis whitespace-nowrap [@media(max-width:_760px)]:hidden" title={user.email}>{user.name}</span>
+      <Link to="/profile" className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-muted-foreground text-[13px] [&:hover]:bg-muted [&:hover]:text-foreground" title="Your travel style" aria-label="Your travel style">
+        <Icon name="user" width="16" height="16" />
+        <span className="max-w-30 overflow-hidden text-ellipsis whitespace-nowrap [@media(max-width:_760px)]:hidden">{user.name}</span>
+      </Link>
       <Form action="/sign-out" method="post"><button type="submit" className="grid w-8 h-8 place-items-center rounded-md text-muted-foreground [&:hover]:bg-muted [&:hover]:text-foreground" aria-label="Sign out" title="Sign out"><Icon name="logout" /></button></Form>
     </div>
   </div>;

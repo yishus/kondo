@@ -418,6 +418,38 @@ export const tripTodos = sqliteTable("trip_todos", {
   check("trip_todos_title_check", sql`length(trim(${table.title})) > 0 AND length(${table.title}) <= 500`),
 ]);
 
+export const userTravelProfiles = sqliteTable("user_travel_profiles", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  style: text("style").notNull().default(""),
+  pace: text("pace", { enum: ["relaxed", "balanced", "packed"] }),
+  budget: text("budget", { enum: ["low", "mid", "splurge"] }),
+  interests: text("interests", { mode: "json" }).$type<string[]>().notNull().default([]),
+  hardConstraints: text("hard_constraints").notNull().default(""),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  check("user_travel_profiles_style_check", sql`length(${table.style}) <= 4000`),
+  check("user_travel_profiles_pace_check", sql`${table.pace} IN ('relaxed', 'balanced', 'packed')`),
+  check("user_travel_profiles_budget_check", sql`${table.budget} IN ('low', 'mid', 'splurge')`),
+  check("user_travel_profiles_constraints_check", sql`length(${table.hardConstraints}) <= 1000`),
+]);
+
+export const cardCheckins = sqliteTable("card_checkins", {
+  cardId: text("card_id").notNull().references(() => cards.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ["done", "skipped"] }).notNull(),
+  skipReason: text("skip_reason", { enum: ["time", "weather", "closed", "not_interested"] }),
+  reaction: text("reaction", { enum: ["up", "down"] }),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.cardId, table.userId] }),
+  index("card_checkins_user_idx").on(table.userId),
+  check("card_checkins_status_check", sql`${table.status} IN ('done', 'skipped')`),
+  check("card_checkins_skip_reason_check", sql`${table.skipReason} IN ('time', 'weather', 'closed', 'not_interested')`),
+  check("card_checkins_reaction_check", sql`${table.reaction} IN ('up', 'down')`),
+  check("card_checkins_skip_reason_status_check", sql`${table.status} = 'skipped' OR ${table.skipReason} IS NULL`),
+  check("card_checkins_reaction_status_check", sql`${table.status} = 'done' OR ${table.reaction} IS NULL`),
+]);
+
 // Relational queries aggregate each collection in SQL without multiplying rows.
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),

@@ -130,7 +130,7 @@ export function TripChat({ tripId, columns, onOpenCard, live = false, agentPath,
           }}>Delete</button>
         </div>}
       </div>
-      <p className="text-muted-foreground text-[12px] leading-[1.6] mt-2.5">{live ? "Ask about today, your current stop, or what’s coming up. The local time and saved itinerary are refreshed with each question." : "Plan with your whole itinerary, stays, notes, and todos. Ask Sol to add cards or suggest edits. Changes to existing cards need your approval."}</p>
+      <p className="text-muted-foreground text-[12px] leading-[1.6] mt-2.5">{live ? "Ask about today, your current stop, or what’s coming up. The local time and saved itinerary are refreshed with each question." : "Plan with your whole itinerary, stays, notes, and todos. Ask Sol to add cards or suggest edits. Changes to existing cards need your approval."}{!live && <> Sol tailors ideas to every owner's <Link to="/profile" className="underline underline-offset-2 hover:text-foreground">travel style</Link>.</>}</p>
       <div className={`min-h-45 ${live ? "max-h-[min(48dvh,520px)] md:min-h-64" : "max-h-[min(68dvh,760px)] md:min-h-80"} overflow-y-auto overscroll-contain m-[16px_0] pr-1`} ref={log} role="log" aria-label="Conversation" aria-live="polite" aria-busy={busy}>
         {!loaded && !error && <p className="text-muted-foreground">Loading your chat…</p>}
         {loaded && !messages.length && <div className="p-[20px_0] leading-[1.7]">

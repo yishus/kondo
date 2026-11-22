@@ -48,9 +48,11 @@ export function tripNow(columns: (Pick<TripColumn, "id" | "date" | "effectiveTim
   const timezone = selected?.timezone || fallback;
   const current = selected?.windows.find((window) => window.start !== null && window.end !== null && now.getTime() >= window.start && now.getTime() < window.end);
   const next = selected?.windows.find((window) => window.start !== null && window.start > now.getTime());
+  // Ordered by the itinerary; only cards whose estimated window is over.
+  const endedCardIds = selected?.windows.filter((window) => window.end !== null && window.end <= now.getTime()).map((window) => window.card.id) ?? [];
   return {
     ...localClock(now, timezone), timezone, dayId: selected?.day.id ?? today?.id ?? null,
-    currentCardId: current?.card.id ?? null, nextCardId: next?.card.id ?? null,
+    currentCardId: current?.card.id ?? null, nextCardId: next?.card.id ?? null, endedCardIds,
     timingNote: "Current/next cards are inferred from entered transport times and estimated activity durations, not live location or confirmed activity times.",
   };
 }

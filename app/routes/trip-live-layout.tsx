@@ -7,6 +7,7 @@ import { tripNow } from "../trip-now";
 import { formatTripDates } from "../trip-dates";
 import { Icon, type IconName } from "../components/icon";
 import { ThemeToggle } from "../components/theme";
+import { CheckinPrompt, DayRecap } from "../components/live-checkins";
 
 export { shouldRevalidateTripChat as shouldRevalidate } from "../trip-chat";
 
@@ -26,7 +27,7 @@ export type LiveTripContext = Route.ComponentProps["loaderData"] & { focus: Retu
 export const useLiveTrip = () => useOutletContext<LiveTripContext>();
 
 export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
-  const { trip, timingColumns, dates } = loaderData;
+  const { trip, timingColumns, dates, checkins } = loaderData;
   const [now, setNow] = useState(() => new Date(loaderData.initialNow));
   const [deviceTimezone, setDeviceTimezone] = useState<string | null>(null);
   useEffect(() => {
@@ -37,6 +38,7 @@ export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
   }, []);
   const focus = tripNow(timingColumns, trip.timezone, deviceTimezone, now);
   const base = `/trips/${encodeURIComponent(trip.code ?? trip.id)}`;
+  const checkinProps = { action: `${base}/live/checkins`, tripKey: trip.id, days: timingColumns, focus, checkins };
   const day = timingColumns.find((day) => day.id === focus.dayId);
   const current = day?.cards.find((card) => card.id === focus.currentCardId);
   const next = day?.cards.find((card) => card.id === focus.nextCardId);
@@ -59,6 +61,7 @@ export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icon name="clock" width="14" height="14" />{focus.time} · {focus.timezone}</p>
           </div>
           {(current || next) && <p className="mt-2 wrap-anywhere text-muted-foreground">{current ? "Around now" : "Up next"}: <span className="text-foreground">{(current ?? next)?.title}</span> <span className="text-xs">· estimated</span></p>}
+          <CheckinPrompt {...checkinProps} />
         </div>
       </div>
     </header>
@@ -66,6 +69,7 @@ export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
       {([[`${base}/live`, "Chat", "compass"], [`${base}/live/journal`, "Journal", "notes"]] satisfies [string, string, IconName][]).map(([to, label, icon]) => <NavLink end to={to} key={to} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium text-muted-foreground hover:bg-muted md:min-h-8.5 md:flex-row md:gap-1.75 md:rounded-[5px] md:px-3 md:py-1.75 [&.active]:bg-muted [&.active]:text-foreground"><Icon name={icon} width="16" height="16" />{label}</NavLink>)}
     </nav>
     <main id="live-content" tabIndex={-1} className="min-w-0 px-4 pt-5 sm:px-6 md:pt-6">
+      <DayRecap {...checkinProps} />
       <Outlet context={{ ...loaderData, focus, base } satisfies LiveTripContext} />
     </main>
   </div>;

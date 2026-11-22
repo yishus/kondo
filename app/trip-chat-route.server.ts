@@ -20,6 +20,7 @@ import { readTimezone } from "./timezones";
 import { MAX_ADDED_CHAT_CARDS, prepareChatCards, readSuggestedCardDetails, savePlanningChatReply, type PendingChatCard } from "./trip-chat-cards.server";
 import { searchPlaces } from "./place-search.server";
 import { approveCardUpdate, prepareCardUpdates } from "./trip-chat-updates.server";
+import { loadTripTravelers } from "./travel-profile.server";
 
 type ChatRouteArgs = { request: Request; params: { tripId: string; sessionId?: string } };
 
@@ -225,14 +226,14 @@ export async function sendChat({ request, params }: ChatRouteArgs, live = false)
         if (event.type === "tool") toolCalls.set(event.tool.id, event.tool);
         emit(event);
       } : undefined;
-      const context = live
-        ? await loadLiveChatContext(db, tripId, timezone.ok ? timezone.timezone : null)
-        : await loadTripChatContext(db, tripId);
+      const [context, travelers] = live
+        ? [await loadLiveChatContext(db, tripId, timezone.ok ? timezone.timezone : null), undefined]
+        : await Promise.all([loadTripChatContext(db, tripId), loadTripTravelers(db, tripId, userId)]);
       const question: ChatMessage = { id: crypto.randomUUID(), role: "user", text: message, citations: [], createdAt: new Date().toISOString() };
       onEvent?.({ type: "status", text: "Sol is preparing a reply…" });
       const options = { apiKey: key, context, messages: [...thread.messages, question], signal, onEvent };
       const answer = live ? await generateLiveChatReply(options) : await generateTripChatReply({
-        ...options,
+        ...options, travelers,
         addCards: async (suggestions) => {
           if (pending.length + suggestions.length > MAX_ADDED_CHAT_CARDS) throw new CardChatError("Add up to 40 cards per request. No cards were added.", 400);
           const prepared = await prepareChatCards(suggestions, async (query) => {
