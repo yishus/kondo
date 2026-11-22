@@ -20,6 +20,8 @@ THUNDERFOREST_API_KEY=""
 TYPESAFE_API_KEY=""
 
 # Optional: enables GPT-6 Sol chat with web search in saved card modals.
+# Also reads booking confirmations that Workers AI (the AI binding) cannot take:
+# PDFs over 4 pages or 4 MB, GIFs, or when the AI binding is not configured.
 # Server-side only. Requires an OpenAI API project with access to gpt-6-sol.
 OPENAI_API_KEY=""
 

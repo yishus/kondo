@@ -22,6 +22,7 @@ export default [
     route("settings", "routes/trip-settings.tsx"),
     route("owners", "routes/trip-owners.ts"),
   ]),
+  route("trips/:tripId/accommodations/import", "routes/accommodation-import.ts"),
   route("trips/:tripId/accommodations/:accommodationId/documents/:documentId", "routes/accommodation-document.ts"),
   route("trips/:tripId/attachments/:attachmentId", "routes/trip-attachment.ts"),
   route("trips/:tripId/places", "routes/place-search.ts"),

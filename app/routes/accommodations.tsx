@@ -6,6 +6,7 @@ import type { Route } from "./+types/accommodations";
 import { requireTripOwner } from "../auth.server";
 import { getDb } from "../db.server";
 import { accommodationAction } from "../accommodations.server";
+import { importConfig } from "../booking-import-config.server";
 import { getAccommodationsPage } from "../trip-page.server";
 import { currencies, MAX_GUEST_ADULTS, MAX_GUEST_ROOMS, money, mostCommonDates, nightlyFromTotal, stayKind, stayNights, totalFromNightly, type StayOption } from "../accommodations";
 import type { Accommodation, AccommodationDocument } from "../db/schema";
@@ -15,10 +16,14 @@ import { TimezoneField } from "../components/timezone-field";
 import { googleMapsUrl, type CardLocation, type PlaceSearchResult } from "../card-location";
 import { formatFileSize } from "../attachments";
 import { Icon } from "../components/icon";
+import { convertWallTime, type BookingImport, type BookingImportResponse } from "../booking-import";
+import { MAX_ATTACHMENT_SIZE } from "../attachments";
 
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const { places, trip } = await getAccommodationsPage(context, request, params.tripId);
-  return { places, tripId: trip.code ?? trip.id, guests: { adults: trip.guestAdults, rooms: trip.guestRooms } };
+  const { ai, openAiKey } = importConfig();
+  const canImport = Boolean(ai || openAiKey);
+  return { places, tripId: trip.code ?? trip.id, guests: { adults: trip.guestAdults, rooms: trip.guestRooms }, canImport };
 }
 export async function action({ params, request }: Route.ActionArgs) {
   const db = getDb(env.DB);
@@ -48,11 +53,85 @@ function browserTimezone() {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || FALLBACK_TIMEZONE; } catch { return FALLBACK_TIMEZONE; }
 }
 const timezoneLabel = (timezone: string) => timezone.split("/").at(-1)!.replaceAll("_", " ");
+const IMPORT_ACCEPT = "application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif";
+const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+const listPhrase = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
-function CandidateEditor({ tripId, place, candidate, draft, booking = false, defaultDates, onClose }: {
+/** Sends a confirmation to the import route; the editor decides what to fill in. */
+function ConfirmationImport({ tripId, findPlace, disabled, note, onImported }: {
+  tripId: string;
+  findPlace: boolean;
+  disabled: boolean;
+  note: string;
+  onImported: (booking: BookingImport, file: File | null, source: string) => void;
+}) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const controller = useRef<AbortController | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  async function read(source: File | string) {
+    if (typeof source !== "string" && source.size > MAX_ATTACHMENT_SIZE) { setError("Choose a file of 10 MB or smaller."); return; }
+    controller.current?.abort();
+    const current = new AbortController();
+    controller.current = current;
+    setPending(true);
+    setError(null);
+    const body = new FormData();
+    if (typeof source === "string") body.set("text", source); else body.set("file", source);
+    if (findPlace) body.set("findPlace", "1");
+    try {
+      const response = await fetch(`/trips/${encodeURIComponent(tripId)}/accommodations/import`, { method: "POST", body, signal: current.signal, headers: { Accept: "application/json" } });
+      const result = await response.json() as BookingImportResponse;
+      if (current.signal.aborted) return;
+      if (!result.ok) { setError(result.error); return; }
+      setPasting(false);
+      setText("");
+      onImported(result.booking, typeof source === "string" ? null : source, typeof source === "string" ? "the pasted text" : source.name);
+    } catch {
+      if (!current.signal.aborted) setError("Could not read the confirmation. Please try again.");
+    } finally {
+      if (!current.signal.aborted) setPending(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+  const busy = disabled || pending;
+  return <div className="mb-5 p-3 border border-dashed border-border rounded-md text-[13px]"
+    onDragOver={(event) => { if (!busy && event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+    onDrop={(event) => { const file = event.dataTransfer.files[0]; if (!file || busy) return; event.preventDefault(); void read(file); }}>
+    <p className="font-medium text-secondary-foreground">Fill in from a booking confirmation</p>
+    <p className="mt-1 text-xs text-muted-foreground">Upload or drop the confirmation PDF or a screenshot, or paste the email. You can check everything before saving.</p>
+    <div className="mt-2.5 flex flex-wrap gap-1.5">
+      <button type="button" disabled={busy} className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed border-border bg-surface" onClick={() => fileInput.current?.click()}>Upload PDF or screenshot</button>
+      <button type="button" disabled={busy} className={secondary} aria-expanded={pasting} onClick={() => setPasting(!pasting)}>Paste email text</button>
+    </div>
+    <input ref={fileInput} type="file" hidden accept={IMPORT_ACCEPT} onChange={(event) => { const file = event.target.files?.[0]; if (file) void read(file); }} />
+    {pasting && <div className="mt-2.5 grid gap-2">
+      <label className={label}>Confirmation email
+        <textarea className={`${input} min-h-28 resize-y`} value={text} maxLength={20000} disabled={busy} placeholder="Paste the email text, or a screenshot"
+          onChange={(event) => setText(event.target.value)}
+          onPaste={(event) => {
+            // A pasted screenshot arrives as a file rather than text.
+            const image = Array.from(event.clipboardData.files).find((file) => file.type.startsWith("image/"));
+            if (!image) return;
+            event.preventDefault();
+            void read(image);
+          }} />
+      </label>
+      <div><button type="button" className={primary} disabled={busy || !text.trim()} onClick={() => void read(text)}>Read details</button></div>
+    </div>}
+    <p role="status" className="mt-2 text-xs text-muted-foreground empty:hidden">{pending ? "Reading the confirmation…" : note}</p>
+    {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+  </div>;
+}
+
+function CandidateEditor({ tripId, place, candidate, draft, booking = false, defaultDates, canImport, onClose }: {
   tripId: string;
   place: Place;
   candidate?: Candidate;
+  canImport: boolean;
   /** A Google place picked from quick add, used to pre-fill a new candidate. */
   draft?: PlaceSearchResult;
   /** Opened from "Mark as booked": show booking details and scroll to them. */
@@ -72,9 +151,16 @@ function CandidateEditor({ tripId, place, candidate, draft, booking = false, def
   const [confirmed, setConfirmed] = useState(candidate?.confirmedOptionId ?? (booking && candidate?.dateOptions.length === 1 ? candidate.dateOptions[0].id : ""));
   // Once shown, booking details stay mounted so unconfirming does not discard what was entered.
   const [showBooking, setShowBooking] = useState(Boolean(booking || candidate?.confirmedOptionId || candidate?.bookedVia || candidate?.freeCancellation || candidate?.document));
+  const [bookedVia, setBookedVia] = useState(candidate?.bookedVia ?? "");
   const [freeCancellation, setFreeCancellation] = useState(candidate?.freeCancellation ?? false);
+  const [cancellationUntil, setCancellationUntil] = useState(candidate?.cancellationUntil ?? "");
   const [timezone, setTimezone] = useState(candidate?.cancellationTimezone ?? "");
   const [editingTimezone, setEditingTimezone] = useState(false);
+  const [notes, setNotes] = useState(candidate?.description ?? "");
+  const [importNote, setImportNote] = useState("");
+  // An imported PDF is also attached as the booking document; it is set once the input exists.
+  const [pendingDocument, setPendingDocument] = useState<File | null>(null);
+  const documentInput = useRef<HTMLInputElement>(null);
   const [location, setLocation] = useState<CardLocation>(draft
     ? { googlePlaceId: draft.id, googleMapsQuery: `${draft.name} ${draft.address}`.trim().slice(0, 200), googlePlaceName: draft.name }
     : { googlePlaceId: candidate?.googlePlaceId ?? null, googleMapsQuery: candidate?.googleMapsQuery ?? null });
@@ -88,6 +174,12 @@ function CandidateEditor({ tripId, place, candidate, draft, booking = false, def
   }, [booking]);
   // People see cancellation deadlines in their own time, so default to the browser's zone (client-only, to match SSR).
   useEffect(() => { setTimezone((current) => current || browserTimezone()); }, []);
+  useEffect(() => {
+    if (!pendingDocument || !documentInput.current) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(pendingDocument);
+    documentInput.current.files = transfer.files;
+  }, [pendingDocument, showBooking]);
   useEffect(() => {
     if (fetcher.state === "idle" && submitted.current) {
       submitted.current = false;
@@ -111,12 +203,55 @@ function CandidateEditor({ tripId, place, candidate, draft, booking = false, def
     setShowBooking(true);
     setOptions((current) => current.map((option) => option.id === id ? { ...option, pristine: false } : option));
   }
+  /** Fill the form from a read confirmation without overwriting a name or location the user already set. */
+  function applyImport(found: BookingImport, file: File | null, source: string) {
+    const filled: string[] = [];
+    const warnings: string[] = [];
+    if (found.name && !name.trim()) { setName(found.name); filled.push("name"); }
+    if (found.kind && !candidate) setKind(found.kind);
+    if (found.place && !location.googlePlaceId) {
+      setLocation({ googlePlaceId: found.place.id, googleMapsQuery: `${found.place.name} ${found.place.address}`.trim().slice(0, 200), googlePlaceName: found.place.name });
+      filled.push("location");
+    }
+    if (found.checkIn && found.checkOut) {
+      const match = options.find((option) => !option.pristine && option.checkIn === found.checkIn && option.checkOut === found.checkOut);
+      const totalCost = found.totalCost || match?.totalCost || "";
+      const row: OptionDraft = { id: match?.id ?? crypto.randomUUID(), checkIn: found.checkIn, checkOut: found.checkOut, totalCost, pristine: false,
+        nightly: nightlyPrices ? nightlyFromTotal(totalCost, stayNights(found.checkIn, found.checkOut)) : undefined };
+      setOptions((current) => match ? current.map((option) => option.id === row.id ? row : option) : [...current.filter((option) => !option.pristine), row]);
+      setConfirmed(row.id);
+      filled.push(found.totalCost ? "dates and price" : "dates");
+      if (found.totalCost && found.currency !== currency) {
+        setCurrency(found.currency);
+        if (options.some((option) => !option.pristine && option.id !== row.id && option.totalCost)) warnings.push(`Currency changed to ${found.currency}; check the other date options' prices.`);
+      }
+    }
+    if (found.unsupportedCurrency) warnings.push(`The price is in ${found.unsupportedCurrency}, which isn't supported yet, so enter it in another currency.`);
+    if (found.bookedVia) { setBookedVia(found.bookedVia); filled.push("booking platform"); }
+    if (found.freeCancellation) {
+      // Show the deadline in the user's own time zone, converting from the one stated on the booking.
+      const target = timezone || browserTimezone();
+      const converted = found.cancellationTimezone && found.cancellationTimezone !== target ? convertWallTime(found.cancellationUntil, found.cancellationTimezone, target) : found.cancellationUntil;
+      setFreeCancellation(true);
+      setCancellationUntil(converted ?? found.cancellationUntil);
+      setTimezone(converted ? target : found.cancellationTimezone);
+      filled.push("cancellation deadline");
+    }
+    const extra = [found.confirmationNumber && `Confirmation: ${found.confirmationNumber}`, found.notes].filter((line) => line && !notes.includes(line));
+    if (extra.length) { setNotes((current) => [current.trim(), ...extra].filter(Boolean).join("\n\n").slice(0, 10000)); filled.push("notes"); }
+    const attach = Boolean(file && isPdf(file));
+    if (attach) setPendingDocument(file);
+    const attached = attach ? ` It will be saved as the booking PDF${candidate?.document ? ", replacing the current one" : ""}.` : "";
+    setShowBooking(true);
+    setImportNote([filled.length ? `Filled in ${listPhrase(filled)} from ${source}. Check them before saving.${attached}` : `Couldn't find booking details in ${source}.`, ...warnings].join(" "));
+  }
   const savedOptions: StayOption[] = options.filter((option) => !option.pristine).map(({ id, checkIn, checkOut, totalCost }) => ({ id, checkIn, checkOut, totalCost }));
   return <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} aria-labelledby="accommodation-heading" className="w-full max-h-[calc(100dvh-32px)] overflow-y-auto p-5 border border-border rounded-[10px] bg-surface text-foreground text-[14px] shadow-[0_8px_36px_rgb(0_0_0/12%)] [dialog]:fixed [dialog]:inset-0 [dialog]:w-[calc(100%-32px)] [dialog]:m-auto backdrop:[background:rgb(0_0_0/25%)] max-w-2xl">
     <div className="flex [align-items:start] justify-between gap-3 mb-5 [&_h2]:pt-1 [&_h2]:text-[16px] [&_h2]:font-[550] [&_h2]:tracking-[-.02em] [&_p]:mb-0.5 [&_p]:text-muted-foreground [&_p]:text-[12px]">
       <div><p>{place.name}</p><h2 id="accommodation-heading">{candidate ? "Accommodation details" : "Add accommodation"}</h2></div>
       <button type="button" aria-label="Close accommodation" disabled={busy} className="grid w-8 h-8 place-items-center rounded-md text-muted-foreground [&:hover]:bg-muted [&:hover]:text-foreground text-[21px] leading-none" onClick={onClose}>×</button>
     </div>
+    {canImport && <ConfirmationImport tripId={tripId} findPlace={!location.googlePlaceId} disabled={busy} note={importNote} onImported={applyImport} />}
     <fetcher.Form method="post" encType="multipart/form-data" className="grid min-w-0 gap-4.5" onSubmit={() => { submitted.current = true; }}>
       <input type="hidden" name="intent" value={candidate ? "save-candidate" : "add-candidate"} />
       <input type="hidden" name="placeId" value={place.id} />
@@ -169,10 +304,10 @@ function CandidateEditor({ tripId, place, candidate, draft, booking = false, def
         </section>
         {showBooking && <section ref={bookingSection} className="grid min-w-0 gap-3 pt-4.5 border-t border-t-border scroll-mt-4 [&_>_legend]:float-left [&_>_legend]:w-full [&_>_legend]:mb-0 [&_>_legend_+_*]:clear-both" aria-label="Booking details">
           <div><h3 className="text-secondary-foreground text-[13px] font-medium">Booking details</h3><p className="mt-1.5 text-muted-foreground text-[13px] leading-[1.6]">{confirmed ? "Your selected dates will be marked confirmed when you save." : "Choose the dates you booked above to mark this stay as confirmed."}</p></div>
-          <label className={label}>Booked via<input className={input} name="bookedVia" maxLength={200} defaultValue={candidate?.bookedVia} placeholder="e.g. Booking.com, Airbnb, hotel website" /></label>
+          <label className={label}>Booked via<input className={input} name="bookedVia" maxLength={200} value={bookedVia} onChange={(event) => setBookedVia(event.target.value)} placeholder="e.g. Booking.com, Airbnb, hotel website" /></label>
           <label className="flex items-center gap-2 text-secondary-foreground text-[13px] font-normal [&_input]:accent-primary"><input type="checkbox" name="freeCancellation" checked={freeCancellation} onChange={(event) => setFreeCancellation(event.target.checked)} />Free cancellation</label>
           {freeCancellation && <div className="grid gap-3 sm:grid-cols-2">
-            <label className={label}>Free cancellation until{timezone ? ` (${timezoneLabel(timezone)} time)` : ""}<input className={input} type="datetime-local" name="cancellationUntil" required defaultValue={candidate?.cancellationUntil} /></label>
+            <label className={label}>Free cancellation until{timezone ? ` (${timezoneLabel(timezone)} time)` : ""}<input className={input} type="datetime-local" name="cancellationUntil" required value={cancellationUntil} onChange={(event) => setCancellationUntil(event.target.value)} /></label>
             {editingTimezone
               ? <TimezoneField label="Cancellation time zone" name="cancellationTimezone" timezone={timezone} onChange={setTimezone} placeholder="e.g. Asia/Tokyo" />
               : <div className="flex items-end gap-1 text-xs text-muted-foreground">
@@ -186,10 +321,10 @@ function CandidateEditor({ tripId, place, candidate, draft, booking = false, def
             <a className="ml-3 text-primary hover:underline" href={`${documentUrl(tripId, candidate.document)}?download`} download>Download PDF</a>
             <label className="mt-2 flex items-center gap-2"><input type="checkbox" name="removeDocument" />Remove booking PDF</label>
           </div>}
-          <label className={label}>{candidate?.document ? "Replace booking PDF" : "Booking confirmation PDF"}<input className="w-full min-w-0 min-h-9 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] font-normal leading-[1.45] [outline:none] transition-[border-color] duration-150 [&:hover:not(:disabled)]:border-input focus-visible:border-primary focus-visible:[outline:1px_solid_var(--primary)] focus-visible:outline-offset-0 aria-invalid:border-destructive disabled:opacity-[.5] disabled:cursor-not-allowed [[type='file']]:p-1.5 [[type='file']]:text-muted-foreground [[type='file']]:text-[13px] file:py-0.75 file:px-1.75 file:border-0 file:rounded-[3px] file:bg-muted file:text-foreground file:mr-3 file:cursor-pointer file:font-semibold" type="file" name="document" accept="application/pdf,.pdf" /><span className="text-xs font-normal text-muted-foreground">One PDF, up to 10 MB. Uploaded when you save.</span></label>
+          <label className={label}>{candidate?.document ? "Replace booking PDF" : "Booking confirmation PDF"}<input className="w-full min-w-0 min-h-9 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] font-normal leading-[1.45] [outline:none] transition-[border-color] duration-150 [&:hover:not(:disabled)]:border-input focus-visible:border-primary focus-visible:[outline:1px_solid_var(--primary)] focus-visible:outline-offset-0 aria-invalid:border-destructive disabled:opacity-[.5] disabled:cursor-not-allowed [[type='file']]:p-1.5 [[type='file']]:text-muted-foreground [[type='file']]:text-[13px] file:py-0.75 file:px-1.75 file:border-0 file:rounded-[3px] file:bg-muted file:text-foreground file:mr-3 file:cursor-pointer file:font-semibold" ref={documentInput} type="file" name="document" accept="application/pdf,.pdf" /><span className="text-xs font-normal text-muted-foreground">One PDF, up to 10 MB. Uploaded when you save.</span></label>
         </section>}
         <section className="grid min-w-0 gap-3 pt-4.5 border-t border-t-border" aria-label="Notes">
-          <label className={label}>Notes<textarea className="w-full min-w-0 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] font-normal leading-[1.45] [outline:none] transition-[border-color] duration-150 [&:hover:not(:disabled)]:border-input focus-visible:border-primary focus-visible:[outline:1px_solid_var(--primary)] focus-visible:outline-offset-0 aria-invalid:border-destructive disabled:opacity-[.5] disabled:cursor-not-allowed [[type='file']]:p-1.5 [[type='file']]:text-muted-foreground [[type='file']]:text-[13px] file:mr-2.5 file:py-0.75 file:px-1.75 file:border-0 file:rounded-[3px] file:bg-muted file:text-foreground file:[font:inherit] file:cursor-pointer min-h-28 resize-y" name="description" maxLength={10000} defaultValue={candidate?.description} placeholder="Room type, why it's on the list, who made the booking, confirmation number…" /></label>
+          <label className={label}>Notes<textarea className="w-full min-w-0 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] font-normal leading-[1.45] [outline:none] transition-[border-color] duration-150 [&:hover:not(:disabled)]:border-input focus-visible:border-primary focus-visible:[outline:1px_solid_var(--primary)] focus-visible:outline-offset-0 aria-invalid:border-destructive disabled:opacity-[.5] disabled:cursor-not-allowed [[type='file']]:p-1.5 [[type='file']]:text-muted-foreground [[type='file']]:text-[13px] file:mr-2.5 file:py-0.75 file:px-1.75 file:border-0 file:rounded-[3px] file:bg-muted file:text-foreground file:[font:inherit] file:cursor-pointer min-h-28 resize-y" name="description" maxLength={10000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Room type, why it's on the list, who made the booking, confirmation number…" /></label>
         </section>
       </fieldset>
       {fetcher.data?.error && <p role="alert" className="text-sm font-medium text-destructive">{fetcher.data.error}</p>}
@@ -281,7 +416,7 @@ function GuestSettings({ guests }: { guests: { adults: number; rooms: number } }
   </fieldset>;
 }
 
-export default function Accommodations({ loaderData: { places, tripId, guests } }: Route.ComponentProps) {
+export default function Accommodations({ loaderData: { places, tripId, guests, canImport } }: Route.ComponentProps) {
   const fetcher = useFetcher<typeof action>();
   const form = useRef<HTMLFormElement>(null);
   const submitted = useRef(false);
@@ -315,6 +450,6 @@ export default function Accommodations({ loaderData: { places, tripId, guests } 
       onEdit={(candidate, booking) => setEditor({ place, candidate, booking })} onAdd={(draft) => setEditor({ place, draft })} />)}</div>
     {activeEditor && <CandidateEditor key={activeEditor.candidate?.id ?? activeEditor.place.id} tripId={tripId} place={activeEditor.place}
       candidate={activeEditor.candidate} draft={"draft" in activeEditor ? activeEditor.draft : undefined} booking={"booking" in activeEditor ? activeEditor.booking : false}
-      defaultDates={mostCommonDates(activeEditor.place.candidates.flatMap((candidate) => candidate.dateOptions))} onClose={closeEditor} />}
+      canImport={canImport} defaultDates={mostCommonDates(activeEditor.place.candidates.flatMap((candidate) => candidate.dateOptions))} onClose={closeEditor} />}
   </>;
 }

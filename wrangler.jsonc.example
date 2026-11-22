@@ -18,13 +18,26 @@
  *
  * wrangler.jsonc and local secret files are ignored by Git.
  * Never put secret values in this template or in vars.
- * Binding names DB and ATTACHMENTS must stay the same; resource names can change.
+ * Binding names DB, ATTACHMENTS and AI must stay the same; resource names can change.
+ * The AI binding reads booking confirmations with Workers AI; local development
+ * calls it remotely, so it needs bunx wrangler login.
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "kondo",
 	"compatibility_date": "2026-09-11",
 	"main": "./workers/app.ts",
+	"vars": {
+		// AI Gateway used for Workers AI calls (logs and analytics). "default" is created automatically on first use.
+		// Remove it to call Workers AI without a gateway.
+		"AI_GATEWAY_ID": "default",
+		// Read PDF text layers in the Worker so Clairic gets text instead of page images (about 4x fewer tokens,
+		// no 4-page limit). Parsing a PDF can exceed the Workers Free plan's 10 ms CPU limit, so enable it
+		// ("true") only on Workers Paid.
+		"PDF_TEXT_EXTRACTION": "false"
+	},
+	// Workers AI reads booking confirmations with Cloudflare's Clairic extraction model.
+	"ai": { "binding": "AI" },
 	"d1_databases": [
 		{
 			"binding": "DB",
