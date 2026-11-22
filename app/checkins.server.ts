@@ -1,17 +1,31 @@
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import type { Database } from "./db.server";
-import { cardCheckins, cards, tripDays } from "./db/schema";
+import { cardCheckins, cards, tripDays, tripOwners, user } from "./db/schema";
 import { nextCardRank } from "./card-rank.server";
-import { readCheckinForm, type CheckinMap } from "./checkins";
+import { readCheckinForm, type CheckinMap, type CompanionCheckins } from "./checkins";
 
 const checkableCard = (tripId: string) => and(eq(cards.tripId, tripId), isNotNull(cards.tripDayId), inArray(cards.type, ["location", "hike", "event"]));
 
 /** The current traveler's own check-ins for one trip. Called after ownership authorization. */
 export async function loadCheckins(db: Database, tripId: string, userId: string): Promise<CheckinMap> {
-  const rows = await db.select({ cardId: cardCheckins.cardId, status: cardCheckins.status, skipReason: cardCheckins.skipReason, reaction: cardCheckins.reaction })
+  const rows = await db.select({ cardId: cardCheckins.cardId, status: cardCheckins.status, skipReason: cardCheckins.skipReason, reaction: cardCheckins.reaction, note: cardCheckins.note })
     .from(cardCheckins).innerJoin(cards, eq(cards.id, cardCheckins.cardId))
     .where(and(eq(cardCheckins.userId, userId), eq(cards.tripId, tripId)));
   return Object.fromEntries(rows.map(({ cardId, ...checkin }) => [cardId, checkin]));
+}
+
+/** Current co-owners' check-ins for one trip, by card. Called after ownership authorization. */
+export async function loadCompanionCheckins(db: Database, tripId: string, userId: string): Promise<CompanionCheckins> {
+  const rows = await db.select({ cardId: cardCheckins.cardId, name: user.name, status: cardCheckins.status })
+    .from(cardCheckins)
+    .innerJoin(cards, eq(cards.id, cardCheckins.cardId))
+    .innerJoin(tripOwners, and(eq(tripOwners.tripId, cards.tripId), eq(tripOwners.userId, cardCheckins.userId)))
+    .innerJoin(user, eq(user.id, cardCheckins.userId))
+    .where(and(eq(cards.tripId, tripId), ne(cardCheckins.userId, userId)))
+    .orderBy(asc(user.name));
+  const byCard: CompanionCheckins = {};
+  for (const { cardId, ...checkin } of rows) (byCard[cardId] ??= []).push(checkin);
+  return byCard;
 }
 
 /** Called after ownership authorization of tripId. */
@@ -44,7 +58,7 @@ export async function saveCheckin(db: Database, tripId: string, userId: string, 
   const cardId = crypto.randomUUID();
   await db.batch([
     db.insert(cards).values({ id: cardId, tripId, tripDayId: day.id, type: "location", title: value.title, position: nextCardRank(tripId, day.id) }),
-    db.insert(cardCheckins).values({ cardId, userId, status: "done", updatedAt }),
+    db.insert(cardCheckins).values({ cardId, userId, status: "done", unplanned: true, updatedAt }),
   ]);
   return { ok: true as const };
 }

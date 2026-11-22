@@ -11,6 +11,8 @@ import { formatTripDates, getTripPeriod, type TripPeriod } from "../trip-dates";
 import { AppShell } from "../components/app-shell";
 import { Icon } from "../components/icon";
 import { readTimezone } from "../timezones";
+import { loadPostTripNudge } from "../post-trip-nudge.server";
+import { PostTripNudge } from "../components/post-trip-nudge";
 
 function formString(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -39,10 +41,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     .groupBy(trips.id, trips.title, trips.description)
     .orderBy(asc(trips.id));
 
+  const today = new Date().toISOString().slice(0, 10);
   return {
     trips: tripRows,
     currentUser,
-    today: new Date().toISOString().slice(0, 10),
+    today,
+    nudge: await loadPostTripNudge(db, currentUser.id, tripRows, today),
   };
 }
 
@@ -110,6 +114,8 @@ export default function Home({ actionData, loaderData }: Route.ComponentProps) {
           </div>
           <span className="flex items-center gap-1.75 text-muted-foreground text-[13px]"><Icon name="trips" width="15" height="15" />{loaderData.trips.length} {loaderData.trips.length === 1 ? "trip" : "trips"}</span>
         </header>
+
+        {loaderData.nudge && <PostTripNudge key={`${loaderData.nudge.tripId}:${loaderData.nudge.kind}`} nudge={loaderData.nudge} />}
 
         <Form
           className="mb-8 pb-6.5 border-b border-b-border"

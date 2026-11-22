@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useFetcher } from "react-router";
-import { checkinPromptCard, MAX_UNPLANNED_TITLE, recapDay, skipReasons, type CardCheckin, type CheckinMap, type SkipReason } from "../checkins";
+import { Link, useFetcher } from "react-router";
+import { checkinPromptCard, isCheckable, MAX_CHECKIN_NOTE, MAX_UNPLANNED_TITLE, recapDay, skipReasons, type CardCheckin, type CheckinMap, type CompanionCheckins, type SkipReason } from "../checkins";
 import type { Card } from "../db/schema";
 import { Icon } from "./icon";
 
@@ -16,7 +16,8 @@ function readStored(key: string) { try { return window.localStorage.getItem(key)
 function writeStored(key: string, value: string) { try { window.localStorage.setItem(key, value); } catch { /* ignore */ } }
 
 function checkinForm(cardId: string, checkin: CardCheckin) {
-  return { intent: "set", cardId, status: checkin.status, skipReason: checkin.skipReason ?? "", reaction: checkin.reaction ?? "" };
+  return { intent: "set", cardId, status: checkin.status, skipReason: checkin.skipReason ?? "", reaction: checkin.reaction ?? "",
+    ...(checkin.note !== undefined ? { note: checkin.note } : {}) };
 }
 
 /** Pending submissions show immediately; the layout revalidates with saved answers. */
@@ -25,7 +26,9 @@ function submittedCheckin(formData: FormData | undefined): CardCheckin | null | 
   if (formData.get("intent") === "clear") return null;
   const status = formData.get("status");
   if (status !== "done" && status !== "skipped") return undefined;
-  return { status, skipReason: (formData.get("skipReason") || null) as SkipReason | null, reaction: (formData.get("reaction") || null) as CardCheckin["reaction"] };
+  const note = formData.get("note");
+  return { status, skipReason: (formData.get("skipReason") || null) as SkipReason | null, reaction: (formData.get("reaction") || null) as CardCheckin["reaction"],
+    ...(typeof note === "string" ? { note } : {}) };
 }
 
 function ReasonChips({ selected, onSelect, disabled }: { selected?: SkipReason | null; onSelect: (reason: SkipReason | null) => void; disabled?: boolean }) {
@@ -88,20 +91,60 @@ export function CheckinPrompt({ action, tripKey, days, focus, checkins }: { acti
   </div>;
 }
 
-function RecapRow({ action, card, saved, pendingDone, onEngage }: {
-  action: string; card: Day["cards"][number]; saved: CardCheckin | undefined; pendingDone: boolean; onEngage: () => void;
+function companionText(others: CompanionCheckins[string] | undefined) {
+  return others?.map(({ name, status }) => `${name.split(/\s+/)[0]} ${status === "done" ? "went" : "skipped"}`).join(" · ");
+}
+
+/** An optional private note on why a stop worked or didn't. Hidden until the stop is answered. */
+function NoteField({ checkin, onSave }: { checkin: CardCheckin; onSave: (note: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(checkin.note ?? "");
+  const saved = checkin.note ?? "";
+  const putOff = (checkin.status === "skipped" && checkin.skipReason === "not_interested") || (checkin.status === "done" && checkin.reaction === "down");
+  const label = putOff ? "What put you off?" : checkin.status === "done" ? "What made it good or not?" : "Add a note";
+  if (!editing) return saved
+    ? <div className="flex items-start gap-2 text-[13px] text-secondary-foreground">
+      <Icon name="notes" width="14" height="14" className="mt-2.75 shrink-0 text-muted-foreground" />
+      <p className="min-w-0 flex-1 whitespace-pre-line py-2 wrap-anywhere">{saved}</p>
+      <button type="button" className="inline-flex min-h-9 shrink-0 items-center rounded-md px-2 text-xs text-muted-foreground underline underline-offset-2 hover:bg-muted hover:text-foreground" aria-label="Edit note" onClick={() => { setText(saved); setEditing(true); }}>Edit</button>
+    </div>
+    : <button type="button" className="inline-flex min-h-9 items-center gap-1.5 justify-self-start text-[13px] text-muted-foreground hover:text-foreground"
+      onClick={() => { setText(""); setEditing(true); }}><Icon name="plus" width="14" height="14" />{label}</button>;
+  const save = () => { onSave(text.trim()); setEditing(false); };
+  return <div className="grid gap-2">
+    <label className="grid gap-1.5 text-[13px] font-medium text-secondary-foreground">{label}
+      <textarea rows={2} maxLength={MAX_CHECKIN_NOTE} autoFocus value={text} onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); save(); } if (event.key === "Escape") setEditing(false); }}
+        placeholder={putOff ? "e.g. Packed with tour groups" : "e.g. Worth the climb for the view"}
+        className="field-sizing-content min-h-11 w-full rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal text-foreground focus-visible:border-primary focus-visible:outline-1 focus-visible:outline-primary" />
+    </label>
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className="inline-flex min-h-9 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover" onClick={save}>{saved && !text.trim() ? "Remove note" : "Save note"}</button>
+      <button type="button" className="inline-flex min-h-9 items-center rounded-md px-2.5 text-[13px] text-secondary-foreground hover:bg-muted" onClick={() => setEditing(false)}>Cancel</button>
+      <span className="ml-auto text-xs text-muted-foreground">{text.length > MAX_CHECKIN_NOTE - 40 ? `${MAX_CHECKIN_NOTE - text.length} left · ` : ""}Only you see this</span>
+    </div>
+  </div>;
+}
+
+function RecapRow({ action, card, saved, others, pendingDone, onEngage }: {
+  action: string; card: Day["cards"][number]; saved: CardCheckin | undefined; others?: CompanionCheckins[string]; pendingDone: boolean; onEngage: () => void;
 }) {
   const fetcher = useFetcher<CheckinResult>();
   const submitted = submittedCheckin(fetcher.state === "idle" ? undefined : fetcher.formData);
-  const shown = submitted !== undefined ? submitted : saved ?? (pendingDone ? { status: "done" as const, skipReason: null, reaction: null } : null);
+  // A save without a note keeps the saved one; show it meanwhile.
+  const shown = submitted !== undefined ? submitted && { ...submitted, note: submitted.note ?? saved?.note } : saved ?? (pendingDone ? { status: "done" as const, skipReason: null, reaction: null } : null);
   const error = fetcher.state === "idle" && fetcher.data && !fetcher.data.ok ? fetcher.data.error : null;
+  const hint = companionText(others);
   const save = (checkin: CardCheckin | null) => {
     onEngage();
     fetcher.submit(checkin ? checkinForm(card.id, checkin) : { intent: "clear", cardId: card.id }, { method: "post", action });
   };
   return <li className="grid gap-2.5 py-3.5 first:pt-0 last:pb-0">
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <p className="min-w-0 flex-1 basis-40 wrap-anywhere font-medium">{card.title}</p>
+      <div className="min-w-0 flex-1 basis-40">
+        <p className="wrap-anywhere font-medium">{card.title}</p>
+        {hint && <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground wrap-anywhere"><Icon name="users" width="13" height="13" className="shrink-0" />{hint}</p>}
+      </div>
       <div className="flex gap-2">
         <button type="button" className={pill} aria-pressed={shown?.status === "done"} aria-label={`Went to ${card.title}`}
           onClick={() => save(shown?.status === "done" ? null : { status: "done", skipReason: null, reaction: null })}><Icon name="check" width="16" height="16" />Went</button>
@@ -111,6 +154,7 @@ function RecapRow({ action, card, saved, pendingDone, onEngage }: {
     </div>
     {shown?.status === "done" && <Reactions selected={shown.reaction} onSelect={(reaction) => save({ ...shown, reaction })} />}
     {shown?.status === "skipped" && <ReasonChips selected={shown.skipReason} onSelect={(skipReason) => save({ ...shown, skipReason })} />}
+    {shown && <NoteField key={`${card.id}:${shown.status}`} checkin={shown} onSave={(note) => save({ ...shown, note })} />}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
   </li>;
 }
@@ -141,6 +185,35 @@ function UnplannedForm({ action, dayId, onEngage }: { action: string; dayId: str
   </fetcher.Form>;
 }
 
+/** One day's stops with "We did everything", per-stop answers, and unplanned additions. Shared by the recap and the trip review. */
+export function DayChecklist({ action, day, checkins, companions, onEngage = () => {} }: {
+  action: string; day: Day; checkins: CheckinMap; companions: CompanionCheckins; onEngage?: () => void;
+}) {
+  const allDone = useFetcher<CheckinResult>();
+  const stops = day.cards.filter(isCheckable);
+  const unanswered = stops.filter((card) => !checkins[card.id]);
+  const markingAll = allDone.state !== "idle";
+  const allDoneError = allDone.state === "idle" && allDone.data && !allDone.data.ok ? allDone.data.error : null;
+  return <div>
+    {unanswered.length > 1 && <button type="button" disabled={markingAll} className="mb-4 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-[.45]"
+      onClick={() => {
+        onEngage();
+        const form = new FormData();
+        form.set("intent", "done-all");
+        unanswered.forEach((card) => form.append("cardId", card.id));
+        allDone.submit(form, { method: "post", action });
+      }}><Icon name="check" width="16" height="16" />We did everything</button>}
+    {allDoneError && <p role="alert" className="mb-3 text-sm text-destructive">{allDoneError}</p>}
+    <ul className="divide-y divide-border">
+      {stops.map((card) => <RecapRow key={card.id} action={action} card={card} saved={checkins[card.id]} others={companions[card.id]}
+        pendingDone={markingAll && !checkins[card.id]} onEngage={onEngage} />)}
+    </ul>
+    <div className="mt-3 border-t border-border pt-2">
+      <UnplannedForm action={action} dayId={day.id} onEngage={onEngage} />
+    </div>
+  </div>;
+}
+
 function shiftDate(date: string, days: number) {
   const value = new Date(`${date}T12:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
@@ -148,8 +221,9 @@ function shiftDate(date: string, days: number) {
 }
 
 /** B: an end-of-day checklist for the latest finished day. "We did everything" is one tap; exceptions are untoggled after. */
-export function DayRecap({ action, tripKey, days, focus, checkins }: { action: string; tripKey: string; days: Day[]; focus: Focus; checkins: CheckinMap }) {
-  const allDone = useFetcher<CheckinResult>();
+export function DayRecap({ action, tripKey, days, focus, checkins, companions, reviewPath }: {
+  action: string; tripKey: string; days: Day[]; focus: Focus; checkins: CheckinMap; companions: CompanionCheckins; reviewPath: string;
+}) {
   const [dismissed, setDismissed] = useState<string | null | undefined>(undefined);
   // Stays open after every stop is answered so exceptions can still be changed.
   const [engaged, setEngaged] = useState<string | null>(null);
@@ -160,36 +234,20 @@ export function DayRecap({ action, tripKey, days, focus, checkins }: { action: s
   const { day, stops } = recap;
   const unanswered = stops.filter((card) => !checkins[card.id]);
   if (engaged !== day.id && (!unanswered.length || dismissed === day.id)) return null;
-  const engage = () => setEngaged(day.id);
   const close = () => { writeStored(storageKey, day.id); setDismissed(day.id); setEngaged(null); };
-  const markingAll = allDone.state !== "idle";
   const dayNumber = days.findIndex((column) => column.id === day.id) + 1;
   const heading = day.date === focus.date ? "How was today?" : day.date === shiftDate(focus.date, -1) ? "How was yesterday?" : `How was Day ${dayNumber}?`;
-  const allDoneError = allDone.state === "idle" && allDone.data && !allDone.data.ok ? allDone.data.error : null;
   return <section aria-labelledby="day-recap-heading" className="mb-6 rounded-xl border border-border bg-surface p-4">
-    <div className="flex items-start justify-between gap-3">
+    <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
         <h2 id="day-recap-heading" className="text-[16px] font-semibold tracking-[-.01em]">{heading}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Day {dayNumber} · {day.date} · Mark what you actually did.</p>
       </div>
       <button type="button" className={iconButton} aria-label="Close recap" onClick={close}><Icon name="close" width="16" height="16" /></button>
     </div>
-    {unanswered.length > 1 && <button type="button" disabled={markingAll} className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-[.45]"
-      onClick={() => {
-        engage();
-        const form = new FormData();
-        form.set("intent", "done-all");
-        unanswered.forEach((card) => form.append("cardId", card.id));
-        allDone.submit(form, { method: "post", action });
-      }}><Icon name="check" width="16" height="16" />We did everything</button>}
-    {allDoneError && <p role="alert" className="mt-2 text-sm text-destructive">{allDoneError}</p>}
-    <ul className="mt-4 divide-y divide-border">
-      {stops.map((card) => <RecapRow key={card.id} action={action} card={card} saved={checkins[card.id]} pendingDone={markingAll && !checkins[card.id]} onEngage={engage} />)}
-    </ul>
-    <div className="mt-3 border-t border-border pt-2">
-      <UnplannedForm action={action} dayId={day.id} onEngage={engage} />
-    </div>
-    <div className="mt-2 flex justify-end">
+    <DayChecklist action={action} day={day} checkins={checkins} companions={companions} onEngage={() => setEngaged(day.id)} />
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <Link to={reviewPath} className="inline-flex min-h-11 items-center text-[13px] text-muted-foreground underline underline-offset-2 hover:text-foreground">Review other days</Link>
       <button type="button" className="inline-flex min-h-11 items-center rounded-md border border-border px-3.5 text-[13px] font-medium text-secondary-foreground hover:bg-muted hover:text-foreground" onClick={close}>
         {unanswered.length ? "Not now" : "Done"}
       </button>

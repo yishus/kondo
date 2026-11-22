@@ -439,6 +439,8 @@ export const cardCheckins = sqliteTable("card_checkins", {
   status: text("status", { enum: ["done", "skipped"] }).notNull(),
   skipReason: text("skip_reason", { enum: ["time", "weather", "closed", "not_interested"] }),
   reaction: text("reaction", { enum: ["up", "down"] }),
+  unplanned: integer("unplanned", { mode: "boolean" }).notNull().default(false),
+  note: text("note").notNull().default(""),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
   primaryKey({ columns: [table.cardId, table.userId] }),
@@ -448,6 +450,36 @@ export const cardCheckins = sqliteTable("card_checkins", {
   check("card_checkins_reaction_check", sql`${table.reaction} IN ('up', 'down')`),
   check("card_checkins_skip_reason_status_check", sql`${table.status} = 'skipped' OR ${table.skipReason} IS NULL`),
   check("card_checkins_reaction_status_check", sql`${table.status} = 'done' OR ${table.reaction} IS NULL`),
+  check("card_checkins_note_check", sql`length(${table.note}) <= 280`),
+]);
+
+export const travelProfileSuggestions = sqliteTable("travel_profile_suggestions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["add_style_note", "set_pace", "add_interest", "remove_interest"] }).notNull(),
+  value: text("value").notNull(),
+  reason: text("reason").notNull().default(""),
+  status: text("status", { enum: ["pending", "accepted", "dismissed"] }).notNull().default("pending"),
+  createdAt: text("created_at").notNull(),
+}, (table) => [
+  index("travel_profile_suggestions_user_idx").on(table.userId, table.status),
+  check("travel_profile_suggestions_kind_check", sql`${table.kind} IN ('add_style_note', 'set_pace', 'add_interest', 'remove_interest')`),
+  check("travel_profile_suggestions_value_check", sql`length(${table.value}) BETWEEN 1 AND 300`),
+  check("travel_profile_suggestions_reason_check", sql`length(${table.reason}) <= 300`),
+  check("travel_profile_suggestions_status_check", sql`${table.status} IN ('pending', 'accepted', 'dismissed')`),
+]);
+
+export const journalSummaries = sqliteTable("journal_summaries", {
+  tripId: text("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  summary: text("summary").notNull(),
+  status: text("status", { enum: ["draft", "approved"] }).notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.tripId, table.userId] }),
+  index("journal_summaries_user_idx").on(table.userId, table.status),
+  check("journal_summaries_summary_check", sql`length(${table.summary}) BETWEEN 1 AND 1500`),
+  check("journal_summaries_status_check", sql`${table.status} IN ('draft', 'approved')`),
 ]);
 
 // Relational queries aggregate each collection in SQL without multiplying rows.

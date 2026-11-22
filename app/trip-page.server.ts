@@ -7,7 +7,7 @@ import { getDb } from "./db.server";
 import { loadLiveTripHeader, loadTripBoard } from "./trip-data.server";
 import { asc, and } from "drizzle-orm";
 import { tripOwnerCondition } from "./trip-access.server";
-import { loadCheckins } from "./checkins.server";
+import { loadCheckins, loadCompanionCheckins } from "./checkins.server";
 
 // The two matched loaders share a promise only for this request. A subsequent
 // navigation/revalidation checks the session and ownership again.
@@ -26,7 +26,10 @@ async function loadLivePage(request: Request, tripId: string) {
   const currentUser = await requireUser(request);
   const db = getDb(env.DB);
   const header = await loadLiveTripHeader(db, tripId, currentUser.id);
-  return { ...header, checkins: await loadCheckins(db, header.trip.id, currentUser.id), currentUser };
+  const [checkins, companionCheckins] = await Promise.all([
+    loadCheckins(db, header.trip.id, currentUser.id), loadCompanionCheckins(db, header.trip.id, currentUser.id),
+  ]);
+  return { ...header, checkins, companionCheckins, currentUser };
 }
 
 async function loadAccommodationsPage(request: Request, tripId: string) {

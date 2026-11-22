@@ -1,0 +1,1 @@
+export const MAX_JOURNAL_SUMMARY = 1500;

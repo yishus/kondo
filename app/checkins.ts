@@ -2,10 +2,14 @@ import type { Card } from "./db/schema";
 
 export const skipReasons = { time: "Ran out of time", weather: "Weather", closed: "Closed", not_interested: "Not feeling it" } as const;
 export type SkipReason = keyof typeof skipReasons;
-export type CardCheckin = { status: "done" | "skipped"; skipReason: SkipReason | null; reaction: "up" | "down" | null };
+/** `note` is private to its author. Omitted on a save, it keeps the saved note. */
+export type CardCheckin = { status: "done" | "skipped"; skipReason: SkipReason | null; reaction: "up" | "down" | null; note?: string };
 export type CheckinMap = Record<string, CardCheckin>;
+/** Co-owners' answers, shown as hints only. Each traveler records their own check-in. */
+export type CompanionCheckins = Record<string, { name: string; status: CardCheckin["status"] }[]>;
 
 export const MAX_UNPLANNED_TITLE = 300;
+export const MAX_CHECKIN_NOTE = 280;
 /** City headers and transport legs are not things a traveler "did". */
 export const isCheckable = (card: Pick<Card, "type">) => card.type === "location" || card.type === "hike" || card.type === "event";
 
@@ -56,7 +60,9 @@ export function readCheckinForm(form: FormData): { ok: true; value: CheckinInten
     if (status !== "done" && status !== "skipped") return { ok: false, error: "Choose whether you went." };
     if (skipReason !== null && (status !== "skipped" || !Object.hasOwn(skipReasons, skipReason))) return { ok: false, error: "Choose a reason from the list." };
     if (reaction !== null && (status !== "done" || (reaction !== "up" && reaction !== "down"))) return { ok: false, error: "Choose a reaction from the list." };
-    return { ok: true, value: { intent, cardId, checkin: { status, skipReason: skipReason as SkipReason | null, reaction: reaction as CardCheckin["reaction"] } } };
+    const note = form.has("note") ? text("note") : undefined;
+    if (note !== undefined && note.length > MAX_CHECKIN_NOTE) return { ok: false, error: `Keep notes under ${MAX_CHECKIN_NOTE} characters.` };
+    return { ok: true, value: { intent, cardId, checkin: { status, skipReason: skipReason as SkipReason | null, reaction: reaction as CardCheckin["reaction"], ...(note !== undefined ? { note } : {}) } } };
   }
   if (intent === "done-all") {
     const cardIds = [...new Set(form.getAll("cardId").filter((value): value is string => typeof value === "string" && !!value))];

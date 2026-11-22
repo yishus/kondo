@@ -47,28 +47,30 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   if (isTripBoardRequest(request, params.tripId)) {
     const { trip, dates, owners, currentUser } = await getTripPage(context, request, params.tripId);
     redirectLegacyTripUrl(request, trip);
-    return { trip, dates, owners, currentUser };
+    return { trip, dates, owners, currentUser, today: new Date().toISOString().slice(0, 10) };
   }
   if (isAccommodationsRequest(request, params.tripId)) {
     const { trip, dates, owners, currentUser } = await getAccommodationsPage(context, request, params.tripId);
     redirectLegacyTripUrl(request, trip);
-    return { trip, dates, owners, currentUser };
+    return { trip, dates, owners, currentUser, today: new Date().toISOString().slice(0, 10) };
   }
   if (isNotesRequest(request, params.tripId)) {
     const { trip, dates, owners, currentUser } = await getNotesPage(context, request, params.tripId);
     redirectLegacyTripUrl(request, trip);
-    return { trip, dates, owners, currentUser };
+    return { trip, dates, owners, currentUser, today: new Date().toISOString().slice(0, 10) };
   }
   const db = getDb(env.DB);
   const currentUser = await requireUser(request);
   const { trip, dates, owners } = await loadTripHeader(db, params.tripId, currentUser.id);
   redirectLegacyTripUrl(request, trip);
-  return { trip, dates, owners, currentUser };
+  return { trip, dates, owners, currentUser, today: new Date().toISOString().slice(0, 10) };
 }
 
-export default function TripLayout({ loaderData: { trip, dates, currentUser } }: Route.ComponentProps) {
+export default function TripLayout({ loaderData: { trip, dates, currentUser, today } }: Route.ComponentProps) {
   const base = `/trips/${encodeURIComponent(trip.code ?? trip.id)}`;
   const dateSubtitle = formatTripDates(dates.start, dates.end);
+  // After the last day, live mode's main use is reviewing what you did.
+  const tripOver = Boolean(dates.end && dates.end < today);
   const navigation = <>
     <header className="flex flex-wrap items-center justify-between gap-3 mb-6 [&_h1]:text-[22px] [&_h1]:font-[550] [&_h1]:tracking-[-.035em] [&_h1]:leading-[1.3] [&_h1]:wrap-anywhere [@media(max-width:_760px)]:flex-col [@media(max-width:_760px)]:items-start [@media(max-width:_760px)]:[&_a]:min-h-11">
       <div className="min-w-0">
@@ -77,7 +79,7 @@ export default function TripLayout({ loaderData: { trip, dates, currentUser } }:
       </div>
       <div className="flex flex-wrap items-center gap-3 [@media(max-width:_760px)]:flex-col [@media(max-width:_760px)]:items-start">
         <span className="flex items-center gap-1.75 text-muted-foreground text-[13px]"><Icon name="calendar" width="15" height="15" />{dateSubtitle}</span>
-        <Link to={`${base}/live`} className="inline-flex min-h-8.5 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.75 text-[13px] font-medium text-secondary-foreground transition-colors hover:bg-muted hover:text-foreground"><Icon name="compass" width="16" height="16" />On the trip</Link>
+        <Link to={tripOver ? `${base}/live/review` : `${base}/live`} className="inline-flex min-h-8.5 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.75 text-[13px] font-medium text-secondary-foreground transition-colors hover:bg-muted hover:text-foreground"><Icon name={tripOver ? "check" : "compass"} width="16" height="16" />{tripOver ? "Review trip" : "On the trip"}</Link>
       </div>
     </header>
     <div className="flex [align-items:start] mb-6.5">

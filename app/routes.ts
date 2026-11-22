@@ -10,10 +10,12 @@ export default [
   route("trips/:tripId/live", "routes/trip-live-layout.tsx", [
     index("routes/trip-live.tsx"),
     route("journal", "routes/trip-journal.tsx"),
+    route("review", "routes/trip-review.tsx"),
   ]),
   route("trips/:tripId/live/itinerary", "routes/trip-live-itinerary-redirect.ts"),
   route("trips/:tripId/live/chat", "routes/trip-live-chat.ts"),
   route("trips/:tripId/live/checkins", "routes/trip-checkins.ts"),
+  route("trips/:tripId/live/journal-summary", "routes/trip-journal-summary.ts"),
   route("trips/:tripId/live/journal/:entryId/images/:imageId", "routes/journal-image.ts"),
   route("trips/:tripId", "routes/trip-layout.tsx", [
     index("routes/trip.tsx"),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { data, isRouteErrorResponse, Link, NavLink, Outlet, useOutletContext, useRouteError } from "react-router";
+import { data, isRouteErrorResponse, Link, NavLink, Outlet, useLocation, useOutletContext, useRouteError } from "react-router";
 import type { Route } from "./+types/trip-live-layout";
 import { getLiveTripPage } from "../trip-page.server";
 import { redirectLegacyTripUrl } from "../trip-url.server";
@@ -27,7 +27,8 @@ export type LiveTripContext = Route.ComponentProps["loaderData"] & { focus: Retu
 export const useLiveTrip = () => useOutletContext<LiveTripContext>();
 
 export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
-  const { trip, timingColumns, dates, checkins } = loaderData;
+  const { trip, timingColumns, dates, checkins, companionCheckins } = loaderData;
+  const location = useLocation();
   const [now, setNow] = useState(() => new Date(loaderData.initialNow));
   const [deviceTimezone, setDeviceTimezone] = useState<string | null>(null);
   useEffect(() => {
@@ -39,6 +40,7 @@ export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
   const focus = tripNow(timingColumns, trip.timezone, deviceTimezone, now);
   const base = `/trips/${encodeURIComponent(trip.code ?? trip.id)}`;
   const checkinProps = { action: `${base}/live/checkins`, tripKey: trip.id, days: timingColumns, focus, checkins };
+  const onReview = location.pathname.replace(/\/$/, "").endsWith("/live/review");
   const day = timingColumns.find((day) => day.id === focus.dayId);
   const current = day?.cards.find((card) => card.id === focus.currentCardId);
   const next = day?.cards.find((card) => card.id === focus.nextCardId);
@@ -65,11 +67,11 @@ export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
         </div>
       </div>
     </header>
-    <nav aria-label="On the trip tabs" className="fixed inset-x-0 bottom-0 z-30 mx-auto grid grid-cols-2 gap-1 border-t border-border bg-surface px-3 pt-2 pb-[max(.75rem,env(safe-area-inset-bottom))] shadow-(--shadow) md:static md:mx-6 md:flex md:self-start md:rounded-lg md:border md:p-0.75">
-      {([[`${base}/live`, "Chat", "compass"], [`${base}/live/journal`, "Journal", "notes"]] satisfies [string, string, IconName][]).map(([to, label, icon]) => <NavLink end to={to} key={to} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium text-muted-foreground hover:bg-muted md:min-h-8.5 md:flex-row md:gap-1.75 md:rounded-[5px] md:px-3 md:py-1.75 [&.active]:bg-muted [&.active]:text-foreground"><Icon name={icon} width="16" height="16" />{label}</NavLink>)}
+    <nav aria-label="On the trip tabs" className="fixed inset-x-0 bottom-0 z-30 mx-auto grid grid-cols-3 gap-1 border-t border-border bg-surface px-3 pt-2 pb-[max(.75rem,env(safe-area-inset-bottom))] shadow-(--shadow) md:static md:mx-6 md:flex md:self-start md:rounded-lg md:border md:p-0.75">
+      {([[`${base}/live`, "Chat", "compass"], [`${base}/live/journal`, "Journal", "notes"], [`${base}/live/review`, "Review", "check"]] satisfies [string, string, IconName][]).map(([to, label, icon]) => <NavLink end to={to} key={to} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium text-muted-foreground hover:bg-muted md:min-h-8.5 md:flex-row md:gap-1.75 md:rounded-[5px] md:px-3 md:py-1.75 [&.active]:bg-muted [&.active]:text-foreground"><Icon name={icon} width="16" height="16" />{label}</NavLink>)}
     </nav>
     <main id="live-content" tabIndex={-1} className="min-w-0 px-4 pt-5 sm:px-6 md:pt-6">
-      <DayRecap {...checkinProps} />
+      {!onReview && <DayRecap {...checkinProps} companions={companionCheckins} reviewPath={`${base}/live/review`} />}
       <Outlet context={{ ...loaderData, focus, base } satisfies LiveTripContext} />
     </main>
   </div>;
