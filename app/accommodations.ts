@@ -1,3 +1,5 @@
+import type { PlaceSearchResult } from "./card-location";
+
 export type StayOption = { id: string; checkIn: string; checkOut: string; totalCost: string };
 export const MAX_GUEST_ADULTS = 30;
 export const MAX_GUEST_ROOMS = 10;
@@ -13,6 +15,40 @@ export function validDate(value: string) {
 export function stayNights(checkIn: string, checkOut: string) {
   if (!validDate(checkIn) || !validDate(checkOut)) return 0;
   return Math.max(0, (Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86400000);
+}
+
+// Google types that mean a hotel-style stay; anything else (often a bare address) is usually a rental.
+const HOTEL_TYPES = new Set(["lodging", "hotel", "resort_hotel", "motel", "hostel", "inn", "bed_and_breakfast", "guest_house", "extended_stay_hotel", "japanese_inn", "budget_japanese_inn"]);
+
+export function stayKind(place: Pick<PlaceSearchResult, "primaryType" | "types">): "hotel" | "airbnb" {
+  return [place.primaryType, ...(place.types ?? [])].some((type) => type && HOTEL_TYPES.has(type)) ? "hotel" : "airbnb";
+}
+
+/** The check-in/check-out pair quoted most often, so a new quote starts on the dates being compared. */
+export function mostCommonDates(options: Pick<StayOption, "checkIn" | "checkOut">[]) {
+  const counts = new Map<string, number>();
+  let best: { checkIn: string; checkOut: string } | null = null;
+  let bestCount = 0;
+  for (const { checkIn, checkOut } of options) {
+    const key = `${checkIn}|${checkOut}`;
+    const count = (counts.get(key) ?? 0) + 1;
+    counts.set(key, count);
+    if (count > bestCount) { best = { checkIn, checkOut }; bestCount = count; }
+  }
+  return best;
+}
+
+/** Totals are what we store; a nightly price is converted using the option's nights. */
+export function totalFromNightly(nightly: string, nights: number) {
+  const value = Number(nightly);
+  if (nightly.trim() === "" || !Number.isFinite(value) || value < 0 || !nights) return "";
+  return (Math.round(value * nights * 100) / 100).toFixed(2);
+}
+
+export function nightlyFromTotal(total: string, nights: number) {
+  const value = Number(total);
+  if (total.trim() === "" || !Number.isFinite(value) || !nights) return "";
+  return String(Math.round((value / nights) * 100) / 100);
 }
 
 export function money(amount: number, currency: string) {

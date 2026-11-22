@@ -7,10 +7,12 @@ import { requireTripOwner } from "../auth.server";
 import { getDb } from "../db.server";
 import { accommodationAction } from "../accommodations.server";
 import { getAccommodationsPage } from "../trip-page.server";
-import { currencies, MAX_GUEST_ADULTS, MAX_GUEST_ROOMS, money, stayNights, type StayOption } from "../accommodations";
+import { currencies, MAX_GUEST_ADULTS, MAX_GUEST_ROOMS, money, mostCommonDates, nightlyFromTotal, stayKind, stayNights, totalFromNightly, type StayOption } from "../accommodations";
 import type { Accommodation, AccommodationDocument } from "../db/schema";
 import { CardLocationPicker } from "../components/card-location";
-import { googleMapsUrl, type CardLocation } from "../card-location";
+import { GoogleMapsPlacePicker } from "../components/google-maps-place-picker";
+import { TimezoneField } from "../components/timezone-field";
+import { googleMapsUrl, type CardLocation, type PlaceSearchResult } from "../card-location";
 import { formatFileSize } from "../attachments";
 import { Icon } from "../components/icon";
 
@@ -37,31 +39,79 @@ const label = "grid min-w-0 gap-1.5 text-secondary-foreground text-[13px] font-m
 const documentUrl = (tripId: string, doc: AccommodationDocument) => `/trips/${encodeURIComponent(tripId)}/accommodations/${encodeURIComponent(doc.accommodationId)}/documents/${encodeURIComponent(doc.id)}`;
 const dateLabel = (date: string) => new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 
-function CandidateEditor({ tripId, place, candidate, onClose }: { tripId: string; place: Place; candidate?: Candidate; onClose: () => void }) {
+type Dates = { checkIn: string; checkOut: string };
+// A pristine row was pre-filled for convenience; it is dropped on save unless the user touches it.
+type OptionDraft = StayOption & { pristine?: boolean; nightly?: string };
+const newOption = (dates?: Dates | null, pristine = false): OptionDraft => ({ id: crypto.randomUUID(), checkIn: dates?.checkIn ?? "", checkOut: dates?.checkOut ?? "", totalCost: "", pristine });
+const FALLBACK_TIMEZONE = "Asia/Singapore";
+function browserTimezone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || FALLBACK_TIMEZONE; } catch { return FALLBACK_TIMEZONE; }
+}
+const timezoneLabel = (timezone: string) => timezone.split("/").at(-1)!.replaceAll("_", " ");
+
+function CandidateEditor({ tripId, place, candidate, draft, booking = false, defaultDates, onClose }: {
+  tripId: string;
+  place: Place;
+  candidate?: Candidate;
+  /** A Google place picked from quick add, used to pre-fill a new candidate. */
+  draft?: PlaceSearchResult;
+  /** Opened from "Mark as booked": show booking details and scroll to them. */
+  booking?: boolean;
+  defaultDates: Dates | null;
+  onClose: () => void;
+}) {
   const fetcher = useFetcher<typeof action>();
   const dialog = useRef<HTMLDialogElement>(null);
+  const bookingSection = useRef<HTMLElement>(null);
   const submitted = useRef(false);
-  const [options, setOptions] = useState<StayOption[]>(candidate?.dateOptions ?? []);
+  const [options, setOptions] = useState<OptionDraft[]>(() => candidate?.dateOptions.length ? candidate.dateOptions : [newOption(defaultDates, true)]);
+  const [name, setName] = useState(candidate?.name ?? draft?.name ?? "");
+  const [kind, setKind] = useState<"hotel" | "airbnb">(candidate?.kind ?? (draft ? stayKind(draft) : "hotel"));
   const [currency, setCurrency] = useState(candidate?.currency ?? "SGD");
-  const [confirmed, setConfirmed] = useState(candidate?.confirmedOptionId ?? "");
+  const [nightlyPrices, setNightlyPrices] = useState(false);
+  const [confirmed, setConfirmed] = useState(candidate?.confirmedOptionId ?? (booking && candidate?.dateOptions.length === 1 ? candidate.dateOptions[0].id : ""));
+  // Once shown, booking details stay mounted so unconfirming does not discard what was entered.
+  const [showBooking, setShowBooking] = useState(Boolean(booking || candidate?.confirmedOptionId || candidate?.bookedVia || candidate?.freeCancellation || candidate?.document));
   const [freeCancellation, setFreeCancellation] = useState(candidate?.freeCancellation ?? false);
-  const [location, setLocation] = useState<CardLocation>({ googlePlaceId: candidate?.googlePlaceId ?? null, googleMapsQuery: candidate?.googleMapsQuery ?? null });
+  const [timezone, setTimezone] = useState(candidate?.cancellationTimezone ?? "");
+  const [editingTimezone, setEditingTimezone] = useState(false);
+  const [location, setLocation] = useState<CardLocation>(draft
+    ? { googlePlaceId: draft.id, googleMapsQuery: `${draft.name} ${draft.address}`.trim().slice(0, 200), googlePlaceName: draft.name }
+    : { googlePlaceId: candidate?.googlePlaceId ?? null, googleMapsQuery: candidate?.googleMapsQuery ?? null });
   const busy = fetcher.state !== "idle";
   useEffect(() => {
     dialog.current?.showModal();
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    if (booking) bookingSection.current?.scrollIntoView({ block: "start" });
     return () => { document.body.style.overflow = overflow; };
-  }, []);
+  }, [booking]);
+  // People see cancellation deadlines in their own time, so default to the browser's zone (client-only, to match SSR).
+  useEffect(() => { setTimezone((current) => current || browserTimezone()); }, []);
   useEffect(() => {
     if (fetcher.state === "idle" && submitted.current) {
       submitted.current = false;
       if (fetcher.data?.ok) onClose();
     }
   }, [fetcher.state, fetcher.data, onClose]);
-  function changeOption(id: string, field: keyof StayOption, value: string) {
-    setOptions((current) => current.map((option) => option.id === id ? { ...option, [field]: value } : option));
+  function changeOption(id: string, patch: Partial<OptionDraft>) {
+    setOptions((current) => current.map((option) => {
+      if (option.id !== id) return option;
+      const next = { ...option, ...patch, pristine: false };
+      if (nightlyPrices) next.totalCost = totalFromNightly(next.nightly ?? "", stayNights(next.checkIn, next.checkOut));
+      return next;
+    }));
   }
+  function switchPriceMode(nightly: boolean) {
+    setNightlyPrices(nightly);
+    setOptions((current) => current.map((option) => ({ ...option, nightly: nightly ? nightlyFromTotal(option.totalCost, stayNights(option.checkIn, option.checkOut)) : undefined })));
+  }
+  function confirmOption(id: string) {
+    setConfirmed(id);
+    setShowBooking(true);
+    setOptions((current) => current.map((option) => option.id === id ? { ...option, pristine: false } : option));
+  }
+  const savedOptions: StayOption[] = options.filter((option) => !option.pristine).map(({ id, checkIn, checkOut, totalCost }) => ({ id, checkIn, checkOut, totalCost }));
   return <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} aria-labelledby="accommodation-heading" className="w-full max-h-[calc(100dvh-32px)] overflow-y-auto p-5 border border-border rounded-[10px] bg-surface text-foreground text-[14px] shadow-[0_8px_36px_rgb(0_0_0/12%)] [dialog]:fixed [dialog]:inset-0 [dialog]:w-[calc(100%-32px)] [dialog]:m-auto backdrop:[background:rgb(0_0_0/25%)] max-w-2xl">
     <div className="flex [align-items:start] justify-between gap-3 mb-5 [&_h2]:pt-1 [&_h2]:text-[16px] [&_h2]:font-[550] [&_h2]:tracking-[-.02em] [&_p]:mb-0.5 [&_p]:text-muted-foreground [&_p]:text-[12px]">
       <div><p>{place.name}</p><h2 id="accommodation-heading">{candidate ? "Accommodation details" : "Add accommodation"}</h2></div>
@@ -71,53 +121,75 @@ function CandidateEditor({ tripId, place, candidate, onClose }: { tripId: string
       <input type="hidden" name="intent" value={candidate ? "save-candidate" : "add-candidate"} />
       <input type="hidden" name="placeId" value={place.id} />
       <input type="hidden" name="accommodationId" value={candidate?.id ?? ""} />
-      <input type="hidden" name="dateOptions" value={JSON.stringify(options)} />
+      <input type="hidden" name="dateOptions" value={JSON.stringify(savedOptions)} />
       <input type="hidden" name="confirmedOptionId" value={confirmed} />
       <fieldset disabled={busy} className="grid min-w-0 gap-4.5">
         <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-          <label className={label}>Accommodation name<input autoFocus className={input} name="name" required maxLength={200} defaultValue={candidate?.name} placeholder="Hotel or Airbnb name" /></label>
-          <label className={label}>Type<select className={input} name="kind" defaultValue={candidate?.kind ?? "hotel"}><option value="hotel">Hotel</option><option value="airbnb">Airbnb</option></select></label>
+          <label className={label}>Accommodation name<input autoFocus={!draft && !booking} className={input} name="name" required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} placeholder="Hotel or Airbnb name" /></label>
+          <label className={label}>Type<select className={input} name="kind" value={kind} onChange={(event) => setKind(event.target.value as "hotel" | "airbnb")}><option value="hotel">Hotel</option><option value="airbnb">Airbnb</option></select></label>
         </div>
-        <CardLocationPicker tripId={tripId} location={location} onChange={setLocation} disabled={busy} />
+        <CardLocationPicker tripId={tripId} location={location} onChange={setLocation} disabled={busy} onPlaceSelected={(picked) => {
+          if (!name.trim()) setName(picked.name);
+          if (!candidate) setKind(stayKind(picked));
+        }} />
         <section className="grid min-w-0 gap-3 pt-4.5 border-t border-t-border [&_>_legend]:float-left [&_>_legend]:w-full [&_>_legend]:mb-0 [&_>_legend_+_*]:clear-both" aria-label="Date and price options">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-secondary-foreground text-[13px] font-medium">Dates & prices</h3><p className="mt-1.5 text-muted-foreground text-[13px] leading-[1.6]">Compare total prices, including taxes and fees.</p></div>
-            <label className="grid min-w-0 gap-1.5 text-secondary-foreground text-[13px] font-medium w-28">Currency<select name="currency" className={input} value={currency} onChange={(event) => setCurrency(event.target.value)}>{currencies.map((code) => <option key={code}>{code}</option>)}</select></label>
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-secondary-foreground text-[13px] font-medium">Dates & prices</h3><p className="mt-1.5 text-muted-foreground text-[13px] leading-[1.6]">Include taxes and fees.</p></div>
+            <div className="flex gap-2">
+              <label className="grid min-w-0 gap-1.5 text-secondary-foreground text-[13px] font-medium w-32">Enter price as<select className={input} value={nightlyPrices ? "night" : "total"} onChange={(event) => switchPriceMode(event.target.value === "night")}><option value="total">Total</option><option value="night">Per night</option></select></label>
+              <label className="grid min-w-0 gap-1.5 text-secondary-foreground text-[13px] font-medium w-24">Currency<select name="currency" className={input} value={currency} onChange={(event) => setCurrency(event.target.value)}>{currencies.map((code) => <option key={code}>{code}</option>)}</select></label>
+            </div>
           </div>
           {!options.length && <p className="py-2 text-xs text-muted-foreground">Add a date option when you have a quote.</p>}
           {options.map((option, index) => {
             const nights = stayNights(option.checkIn, option.checkOut);
+            const priced = nights && option.totalCost !== "" && Number.isFinite(Number(option.totalCost));
             return <fieldset key={option.id} className="min-w-0 p-[12px_0] border-t border-t-border [&_legend]:pr-2 [&_legend]:text-secondary-foreground [&_legend]:text-[13px] [&_legend]:font-medium">
               <legend>Option {index + 1}{confirmed === option.id ? " · Confirmed stay" : ""}</legend>
               <div className="grid gap-3 sm:grid-cols-3">
-                <label className={label}>Check-in<input className={input} type="date" required value={option.checkIn} onChange={(event) => changeOption(option.id, "checkIn", event.target.value)} /></label>
-                <label className={label}>Check-out<input className={input} type="date" required min={option.checkIn || undefined} value={option.checkOut} onChange={(event) => changeOption(option.id, "checkOut", event.target.value)} /></label>
-                <label className={label}>Total cost<input className={input} type="number" required min="0" max="999999999.99" step="0.01" value={option.totalCost} onChange={(event) => changeOption(option.id, "totalCost", event.target.value)} /></label>
+                <label className={label}>Check-in<input className={input} type="date" required={!option.pristine} value={option.checkIn} onChange={(event) => changeOption(option.id, { checkIn: event.target.value })} /></label>
+                <label className={label}>Check-out<input className={input} type="date" required={!option.pristine} min={option.checkIn || undefined} value={option.checkOut} onChange={(event) => changeOption(option.id, { checkOut: event.target.value })} /></label>
+                {nightlyPrices
+                  ? <label className={label}>Price per night<input autoFocus={Boolean(draft) && index === 0} className={input} type="number" required={!option.pristine} min="0" max="999999999.99" step="0.01" value={option.nightly ?? ""} onChange={(event) => changeOption(option.id, { nightly: event.target.value })} /></label>
+                  : <label className={label}>Total cost<input autoFocus={Boolean(draft) && index === 0} className={input} type="number" required={!option.pristine} min="0" max="999999999.99" step="0.01" value={option.totalCost} onChange={(event) => changeOption(option.id, { totalCost: event.target.value })} /></label>}
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm" aria-live="polite">{nights && option.totalCost !== "" && Number.isFinite(Number(option.totalCost)) ? `${nights} ${nights === 1 ? "night" : "nights"} · ${money(Number(option.totalCost) / nights, currency)} / night` : "Choose dates and a total price to calculate cost per night."}</p>
-                <button className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 border border-transparent rounded-md text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 disabled:opacity-[.45] disabled:cursor-not-allowed px-2 text-destructive hover:bg-destructive-soft" type="button" aria-label={`Remove option ${index + 1}`} onClick={() => { setOptions((current) => current.filter((item) => item.id !== option.id)); if (confirmed === option.id) setConfirmed(""); }}>Remove</button>
+                <p className="text-sm" aria-live="polite">{priced
+                  ? `${nights} ${nights === 1 ? "night" : "nights"} · ${nightlyPrices ? `${money(Number(option.totalCost), currency)} total` : `${money(Number(option.totalCost) / nights, currency)} / night`}`
+                  : "Choose dates and a price to compare."}</p>
+                <div className="flex gap-1">
+                  <button className={button} type="button" disabled={options.length >= 50} aria-label={`Duplicate option ${index + 1}`} onClick={() => setOptions((current) => current.flatMap((item) => item.id === option.id ? [item, newOption(item)] : [item]))}>Duplicate</button>
+                  <button className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 border border-transparent rounded-md text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 disabled:opacity-[.45] disabled:cursor-not-allowed px-2 text-destructive hover:bg-destructive-soft" type="button" aria-label={`Remove option ${index + 1}`} onClick={() => { setOptions((current) => current.filter((item) => item.id !== option.id)); if (confirmed === option.id) setConfirmed(""); }}>Remove</button>
+                </div>
               </div>
-              <label className="flex items-center gap-2 text-secondary-foreground text-[13px] font-normal [&_input]:accent-primary mt-2"><input type="radio" name="confirmSelection" checked={confirmed === option.id} onChange={() => setConfirmed(option.id)} />Confirm this stay</label>
+              <label className="flex items-center gap-2 text-secondary-foreground text-[13px] font-normal [&_input]:accent-primary mt-2"><input type="radio" name="confirmSelection" checked={confirmed === option.id} onChange={() => confirmOption(option.id)} />Confirm this stay</label>
             </fieldset>;
           })}
-          <div className="flex flex-wrap gap-2"><button className={secondary} type="button" disabled={options.length >= 50} onClick={() => setOptions((current) => [...current, { id: crypto.randomUUID(), checkIn: "", checkOut: "", totalCost: "" }])}>+ Add date option</button>
+          <div className="flex flex-wrap gap-2"><button className={secondary} type="button" disabled={options.length >= 50} onClick={() => setOptions((current) => [...current, newOption()])}>+ Add date option</button>
             {confirmed && <button className={secondary} type="button" onClick={() => setConfirmed("")}>Mark as unconfirmed</button>}</div>
         </section>
-        <section className="grid min-w-0 gap-3 pt-4.5 border-t border-t-border [&_>_legend]:float-left [&_>_legend]:w-full [&_>_legend]:mb-0 [&_>_legend_+_*]:clear-both" aria-label="Booking details">
-          <div><h3 className="text-secondary-foreground text-[13px] font-medium">Booking details</h3><p className="mt-1.5 text-muted-foreground text-[13px] leading-[1.6]">{confirmed ? "Your selected dates will be marked confirmed when you save." : "Select a date option above to confirm this accommodation."}</p></div>
+        {showBooking && <section ref={bookingSection} className="grid min-w-0 gap-3 pt-4.5 border-t border-t-border scroll-mt-4 [&_>_legend]:float-left [&_>_legend]:w-full [&_>_legend]:mb-0 [&_>_legend_+_*]:clear-both" aria-label="Booking details">
+          <div><h3 className="text-secondary-foreground text-[13px] font-medium">Booking details</h3><p className="mt-1.5 text-muted-foreground text-[13px] leading-[1.6]">{confirmed ? "Your selected dates will be marked confirmed when you save." : "Choose the dates you booked above to mark this stay as confirmed."}</p></div>
           <label className={label}>Booked via<input className={input} name="bookedVia" maxLength={200} defaultValue={candidate?.bookedVia} placeholder="e.g. Booking.com, Airbnb, hotel website" /></label>
           <label className="flex items-center gap-2 text-secondary-foreground text-[13px] font-normal [&_input]:accent-primary"><input type="checkbox" name="freeCancellation" checked={freeCancellation} onChange={(event) => setFreeCancellation(event.target.checked)} />Free cancellation</label>
           {freeCancellation && <div className="grid gap-3 sm:grid-cols-2">
-            <label className={label}>Free cancellation until<input className={input} type="datetime-local" name="cancellationUntil" required defaultValue={candidate?.cancellationUntil} /></label>
-            <label className={label}>Cancellation time zone<input className={input} name="cancellationTimezone" required defaultValue={candidate?.cancellationTimezone} placeholder="e.g. Asia/Tokyo" /><span className="text-xs font-normal text-muted-foreground">Use the time zone on your booking.</span></label>
+            <label className={label}>Free cancellation until{timezone ? ` (${timezoneLabel(timezone)} time)` : ""}<input className={input} type="datetime-local" name="cancellationUntil" required defaultValue={candidate?.cancellationUntil} /></label>
+            {editingTimezone
+              ? <TimezoneField label="Cancellation time zone" name="cancellationTimezone" timezone={timezone} onChange={setTimezone} placeholder="e.g. Asia/Tokyo" />
+              : <div className="flex items-end gap-1 text-xs text-muted-foreground">
+                <input type="hidden" name="cancellationTimezone" value={timezone} />
+                <span className="pb-2.5">{timezone}</span>
+                <button type="button" className={button} onClick={() => setEditingTimezone(true)}>Change</button>
+              </div>}
           </div>}
-          <label className={label}>Description<textarea className="w-full min-w-0 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] font-normal leading-[1.45] [outline:none] transition-[border-color] duration-150 [&:hover:not(:disabled)]:border-input focus-visible:border-primary focus-visible:[outline:1px_solid_var(--primary)] focus-visible:outline-offset-0 aria-invalid:border-destructive disabled:opacity-[.5] disabled:cursor-not-allowed [[type='file']]:p-1.5 [[type='file']]:text-muted-foreground [[type='file']]:text-[13px] file:mr-2.5 file:py-0.75 file:px-1.75 file:border-0 file:rounded-[3px] file:bg-muted file:text-foreground file:[font:inherit] file:cursor-pointer min-h-28 resize-y" name="description" maxLength={10000} defaultValue={candidate?.description} placeholder="Who made the booking, confirmation number, room details…" /></label>
           {candidate?.document && <div className="p-[12px_0] border-b border-b-border text-xs">
             <a className="font-semibold text-primary hover:underline" href={documentUrl(tripId, candidate.document)} target="_blank" rel="noreferrer">{candidate.document.filename}</a><span className="ml-2 text-muted-foreground">{formatFileSize(candidate.document.size)}</span>
             <a className="ml-3 text-primary hover:underline" href={`${documentUrl(tripId, candidate.document)}?download`} download>Download PDF</a>
             <label className="mt-2 flex items-center gap-2"><input type="checkbox" name="removeDocument" />Remove booking PDF</label>
           </div>}
           <label className={label}>{candidate?.document ? "Replace booking PDF" : "Booking confirmation PDF"}<input className="w-full min-w-0 min-h-9 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] font-normal leading-[1.45] [outline:none] transition-[border-color] duration-150 [&:hover:not(:disabled)]:border-input focus-visible:border-primary focus-visible:[outline:1px_solid_var(--primary)] focus-visible:outline-offset-0 aria-invalid:border-destructive disabled:opacity-[.5] disabled:cursor-not-allowed [[type='file']]:p-1.5 [[type='file']]:text-muted-foreground [[type='file']]:text-[13px] file:py-0.75 file:px-1.75 file:border-0 file:rounded-[3px] file:bg-muted file:text-foreground file:mr-3 file:cursor-pointer file:font-semibold" type="file" name="document" accept="application/pdf,.pdf" /><span className="text-xs font-normal text-muted-foreground">One PDF, up to 10 MB. Uploaded when you save.</span></label>
+        </section>}
+        <section className="grid min-w-0 gap-3 pt-4.5 border-t border-t-border" aria-label="Notes">
+          <label className={label}>Notes<textarea className="w-full min-w-0 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] font-normal leading-[1.45] [outline:none] transition-[border-color] duration-150 [&:hover:not(:disabled)]:border-input focus-visible:border-primary focus-visible:[outline:1px_solid_var(--primary)] focus-visible:outline-offset-0 aria-invalid:border-destructive disabled:opacity-[.5] disabled:cursor-not-allowed [[type='file']]:p-1.5 [[type='file']]:text-muted-foreground [[type='file']]:text-[13px] file:mr-2.5 file:py-0.75 file:px-1.75 file:border-0 file:rounded-[3px] file:bg-muted file:text-foreground file:[font:inherit] file:cursor-pointer min-h-28 resize-y" name="description" maxLength={10000} defaultValue={candidate?.description} placeholder="Room type, why it's on the list, who made the booking, confirmation number…" /></label>
         </section>
       </fieldset>
       {fetcher.data?.error && <p role="alert" className="text-sm font-medium text-destructive">{fetcher.data.error}</p>}
@@ -134,7 +206,7 @@ function CandidateEditor({ tripId, place, candidate, onClose }: { tripId: string
   </dialog>;
 }
 
-function PlaceSection({ place, tripId, onEdit }: { place: Place; tripId: string; onEdit: (candidate?: Candidate) => void }) {
+function PlaceSection({ place, tripId, onEdit, onAdd }: { place: Place; tripId: string; onEdit: (candidate: Candidate, booking?: boolean) => void; onAdd: (draft?: PlaceSearchResult) => void }) {
   const fetcher = useFetcher<typeof action>();
   const [renaming, setRenaming] = useState(false);
   const submitted = useRef(false);
@@ -142,7 +214,11 @@ function PlaceSection({ place, tripId, onEdit }: { place: Place; tripId: string;
   return <section aria-label={`Accommodations in ${place.name}`} className="min-w-0 pt-5.5 border-t border-t-border">
     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
       <div><h3 className="text-[16px] font-medium tracking-[-.02em]">{place.name}</h3><p className="mt-1.5 text-muted-foreground text-[13px] leading-[1.6]">{place.candidates.length} {place.candidates.length === 1 ? "candidate" : "candidates"} · {place.candidates.filter((candidate) => candidate.confirmedOptionId).length} confirmed</p></div>
-      <div className="flex flex-wrap gap-1"><button type="button" className={secondary} onClick={() => setRenaming(!renaming)}>Edit place</button><button type="button" className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed border-border bg-surface" onClick={() => onEdit()}><Icon name="plus" width="14" height="14" />Add accommodation</button></div>
+      <div className="flex flex-wrap gap-1"><button type="button" className={secondary} onClick={() => setRenaming(!renaming)}>Edit place</button></div>
+    </div>
+    <div className="mb-5 max-w-xl [&>fieldset]:pt-0 [&>fieldset]:border-t-0">
+      <GoogleMapsPlacePicker tripId={tripId} label="Add a stay" value={null} disabled={false} onChange={(picked) => { if (picked) onAdd(picked); }} />
+      <button type="button" className={`${button} -ml-2.5 mt-1`} onClick={() => onAdd()}><Icon name="plus" width="14" height="14" />Not on Google Maps? Add it manually</button>
     </div>
     {renaming && <fetcher.Form method="post" className="mb-5 flex max-w-2xl flex-wrap items-end gap-2" onSubmit={() => { submitted.current = true; }}>
       <input type="hidden" name="intent" value="rename-place" /><input type="hidden" name="placeId" value={place.id} />
@@ -170,7 +246,10 @@ function PlaceSection({ place, tripId, onEdit }: { place: Place; tripId: string;
         {candidate.description && <p className="mt-3 line-clamp-3 text-xs leading-relaxed whitespace-pre-wrap wrap-break-word text-muted-foreground">{candidate.description}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 mt-3.5 pt-2.5 border-t border-t-border">
           {candidate.document && <a className="min-w-0 text-xs wrap-break-word text-secondary-foreground hover:underline" href={documentUrl(tripId, candidate.document)} target="_blank" rel="noreferrer">PDF · {candidate.document.filename}</a>}
-          <button type="button" className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-secondary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-muted [&:hover:not(:disabled)]:text-foreground disabled:opacity-[.45] disabled:cursor-not-allowed ml-auto" onClick={() => onEdit(candidate)}>Edit details<Icon name="arrow" width="13" height="13" /></button>
+          <div className="ml-auto flex flex-wrap gap-1">
+            {!candidate.confirmedOptionId && <button type="button" className={button} onClick={() => onEdit(candidate, true)}>Mark as booked</button>}
+            <button type="button" className={button} onClick={() => onEdit(candidate)}>Edit details<Icon name="arrow" width="13" height="13" /></button>
+          </div>
         </div>
       </article>)}
     </div>
@@ -206,7 +285,7 @@ export default function Accommodations({ loaderData: { places, tripId, guests } 
   const fetcher = useFetcher<typeof action>();
   const form = useRef<HTMLFormElement>(null);
   const submitted = useRef(false);
-  const [editor, setEditor] = useState<{ place: Place; candidate?: Candidate } | null>(null);
+  const [editor, setEditor] = useState<{ place: Place; candidate?: Candidate; draft?: PlaceSearchResult; booking?: boolean } | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const editId = searchParams.get("edit");
   const linkedPlace = places.find((place) => place.candidates.some((candidate) => candidate.id === editId));
@@ -232,7 +311,10 @@ export default function Accommodations({ loaderData: { places, tripId, guests } 
       {fetcher.data?.error && <p role="alert" className="w-full text-sm text-destructive">{fetcher.data.error}</p>}
     </fetcher.Form>
     {!places.length && <div className="p-[18px_0] text-muted-foreground text-[13px]"><h3 className="text-[14px] font-medium text-secondary-foreground">Where would you like to stay?</h3><p className="mt-2">Add your first city, area, or region to start comparing accommodations.</p></div>}
-    <div className="grid gap-6">{places.map((place) => <PlaceSection key={place.id} place={place} tripId={tripId} onEdit={(candidate) => setEditor({ place, candidate })} />)}</div>
-    {activeEditor && <CandidateEditor key={activeEditor.candidate?.id ?? activeEditor.place.id} tripId={tripId} place={activeEditor.place} candidate={activeEditor.candidate} onClose={closeEditor} />}
+    <div className="grid gap-6">{places.map((place) => <PlaceSection key={place.id} place={place} tripId={tripId}
+      onEdit={(candidate, booking) => setEditor({ place, candidate, booking })} onAdd={(draft) => setEditor({ place, draft })} />)}</div>
+    {activeEditor && <CandidateEditor key={activeEditor.candidate?.id ?? activeEditor.place.id} tripId={tripId} place={activeEditor.place}
+      candidate={activeEditor.candidate} draft={"draft" in activeEditor ? activeEditor.draft : undefined} booking={"booking" in activeEditor ? activeEditor.booking : false}
+      defaultDates={mostCommonDates(activeEditor.place.candidates.flatMap((candidate) => candidate.dateOptions))} onClose={closeEditor} />}
   </>;
 }
