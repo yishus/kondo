@@ -8,6 +8,18 @@ import { estimateForDate } from "./transport-estimate";
 import { effectiveTimezone, transportTimezone } from "./timezones";
 import { UNSCHEDULED_COLUMN_ID, type TripCard, type TripColumn } from "./card-order";
 import { estimateActivityDuration, writtenDuration, type EstimateCard } from "./day-estimate";
+import { flightStatusMatchesCard, type FlightStatusView } from "./flight-status";
+import type { FlightStatusRow } from "./db/schema";
+
+/** Only a status still matching the card's flight number, date and time is shown. */
+function flightStatusView(
+  card: { type: string; transportMode: string | null; serviceNumber: string; departureTime: string; flightStatus?: FlightStatusRow | null },
+  tripDate: string | null,
+): FlightStatusView | null {
+  const status = card.flightStatus;
+  if (!status || !flightStatusMatchesCard(status, card, tripDate)) return null;
+  return { state: status.state, ident: status.ident, flight: status.flight, checkedAt: status.checkedAt };
+}
 
 function liveTimingColumn(day: Omit<TripColumn, "cards" | "timezone"> & { cards: EstimateCard[] }) {
   const cards = day.cards.map((card): EstimateCard => {
@@ -38,7 +50,8 @@ export async function loadLiveTripHeader(db: Database, identifier: string, userI
       cards: {
         columns: { id: true, tripDayId: true, type: true, title: true, description: true, locationCategory: true,
           hikeDistanceKm: true, hikeElevationGainM: true, transportMode: true, departureTime: true, arrivalTime: true,
-          departureTimezone: true, arrivalTimezone: true, transportEstimate: true },
+          departureTimezone: true, arrivalTimezone: true, transportEstimate: true, serviceNumber: true },
+        with: { flightStatus: true },
         where: (card) => isNotNull(card.tripDayId),
         orderBy: (card) => [asc(card.position), asc(card.id)],
       },
@@ -53,14 +66,28 @@ export async function loadLiveTripHeader(db: Database, identifier: string, userI
       id: day.id, date: day.tripDate, effectiveTimezone: effectiveTimezone(trip.timezone, day.timezone), timeEstimate: day.timeEstimate,
       cards: cards.filter((card) => card.tripDayId === day.id),
     })),
+    flights: liveFlights(days.map((day) => ({ id: day.id, date: day.tripDate, cards: cards.filter((card) => card.tripDayId === day.id) }))),
   };
+}
+
+export type LiveFlight = { cardId: string; dayId: string; title: string; status: FlightStatusView };
+
+/** Tracked flights for the live view, with only what the status panel needs. */
+function liveFlights(days: { id: string; date: string | null; cards: (Parameters<typeof flightStatusView>[0] & { id: string; title: string })[] }[]) {
+  return days.flatMap((day) => day.cards.flatMap((card): LiveFlight[] => {
+    const status = card.flightStatus === undefined ? null : flightStatusView(card, day.date);
+    return status ? [{ cardId: card.id, dayId: day.id, title: card.title, status }] : [];
+  }));
 }
 
 /** Reuse the itinerary's board read when both matched loaders run together. */
 export function liveTripHeaderFromBoard(board: Awaited<ReturnType<typeof loadTripBoard>>) {
   const { id, code, title, timezone } = board.trip;
+  const days = board.tripColumns.filter((day) => day.date);
   return { trip: { id, code, title, timezone }, dates: board.dates,
-    timingColumns: board.tripColumns.filter((day) => day.date).map(liveTimingColumn) };
+    timingColumns: days.map(liveTimingColumn),
+    flights: days.flatMap((day) => day.cards.flatMap((card): LiveFlight[] =>
+      card.flightStatus ? [{ cardId: card.id, dayId: day.id, title: card.title, status: card.flightStatus }] : [])) };
 }
 
 export async function loadTripHeader(db: Database, identifier: string, userId: string) {
@@ -92,6 +119,7 @@ export async function loadTripBoard(db: Database, tripId: string, userId: string
         with: {
           attachments: { orderBy: (attachment) => [asc(attachment.createdAt), asc(attachment.id)] },
           cityLocations: { orderBy: (location) => [asc(location.position), asc(location.id)] },
+          flightStatus: true,
         },
       },
       places: {
@@ -114,6 +142,7 @@ export async function loadTripBoard(db: Database, tripId: string, userId: string
     const columnId = card.tripDayId ?? UNSCHEDULED_COLUMN_ID;
     const column = cardsByDay.get(columnId) ?? [];
     column.push({ ...card, tripCode: trip.code ?? undefined, tripDayId: columnId,
+      flightStatus: flightStatusView(card, day?.tripDate ?? null),
       transportEstimate: estimateForDate(card.transportEstimate, day?.tripDate ?? null, transportTimezone(card, effectiveTimezone(trip.timezone, day?.timezone ?? null))),
     });
     cardsByDay.set(columnId, column);

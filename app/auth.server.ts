@@ -3,7 +3,9 @@ import { and, eq } from "drizzle-orm";
 import { redirect } from "react-router";
 
 import { createAuth, parseAllowedEmails } from "./auth";
+import { existingAccountEmail, verificationEmail } from "./auth-emails";
 import { getDb, type Database } from "./db.server";
+import { sendEmail } from "./email.server";
 import { tripOwners } from "./db/schema";
 import { protectSignupWithTurnstile } from "./turnstile.server";
 
@@ -30,6 +32,18 @@ export function getAuth() {
     secret: authEnv.BETTER_AUTH_SECRET,
     baseURL: authEnv.BETTER_AUTH_URL,
     allowedEmails: parseAllowedEmails(authEnv.CLOSED_BETA_EMAILS ?? ""),
+    sendVerificationEmail: ({ user, url }) =>
+      sendEmail(verificationEmail({ name: user.name, email: user.email, url })),
+    sendExistingAccountEmail: ({ user }, request) => {
+      const origin = authEnv.BETTER_AUTH_URL?.trim()
+        || (request ? new URL(request.url).origin : "");
+      if (!origin) return Promise.resolve();
+      return sendEmail(existingAccountEmail({
+        name: user.name,
+        email: user.email,
+        signInUrl: new URL("/sign-in", origin).toString(),
+      }));
+    },
   });
   return authInstance;
 }

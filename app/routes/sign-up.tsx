@@ -2,7 +2,12 @@ import { useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import type { Route } from "./+types/sign-up";
-import { runAuthEndpoint, safeReturnTo } from "../auth-forms.server";
+import {
+  runAuthEndpoint,
+  safeReturnTo,
+  verifyEmailCallbackURL,
+  verifyEmailPage,
+} from "../auth-forms.server";
 import { getOptionalUser, getTurnstileSiteKey } from "../auth.server";
 import { Turnstile } from "../components/turnstile";
 import { AuthShell } from "../components/app-shell";
@@ -32,6 +37,7 @@ export async function action({ request }: Route.ActionArgs) {
     name,
     email,
     password,
+    callbackURL: verifyEmailCallbackURL(returnTo),
   }, {
     "x-captcha-response": turnstileResponse,
   });
@@ -44,7 +50,8 @@ export async function action({ request }: Route.ActionArgs) {
     );
   }
 
-  return redirect(returnTo, { headers: response.headers });
+  // No session yet: the account becomes usable once the emailed link is opened.
+  return redirect(verifyEmailPage({ email, returnTo, reason: "signup" }));
 }
 
 export function meta() {

@@ -43,7 +43,11 @@ import { Icon } from "../components/icon";
 import { TripMap } from "../components/trip-map";
 import { MarkdownEditor } from "../components/markdown-editor";
 import { dayEstimateSlots, type DayEstimate } from "../day-estimate";
+import { isValidDate } from "../trip-dates";
 import { refreshDayEstimate } from "../day-estimate.server";
+import { refreshFlightCard } from "../flight-status.server";
+import { normalizeFlightIdent } from "../flight-status";
+import { FlightStatusSummary } from "../components/flight-status";
 
 type ActiveCard =
   | { mode: "create"; tripDayId: string }
@@ -62,15 +66,6 @@ function formString(formData: FormData, key: string) {
   return typeof value === "string" ? value : "";
 }
 
-function isValidDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-
-  const parsedDate = new Date(`${value}T00:00:00Z`);
-  return (
-    !Number.isNaN(parsedDate.getTime()) &&
-    parsedDate.toISOString().slice(0, 10) === value
-  );
-}
 
 function isUniqueConstraintError(error: unknown) {
   let currentError: unknown = error;
@@ -149,7 +144,10 @@ export async function action({ params, request }: Route.ActionArgs) {
 
   if (intent === "move-card") {
     try {
-      return await moveCard(db, trip.id, formData);
+      const moved = await moveCard(db, trip.id, formData);
+      // A flight moved to another day is a different flight; rematch it.
+      if ("ok" in moved && moved.ok) await refreshFlightCard(db, formString(formData, "cardId"));
+      return moved;
     } catch (error) {
       console.error("Could not save move", error);
       return data(
@@ -283,7 +281,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     });
     const cardId = uuidv7();
     const googlePhoto = await photoForCardLocation(details.details.type, location.location.googlePlaceId, undefined, googleMapsApiKey, request.signal);
-    return saveCardWithAttachments(db, env.ATTACHMENTS, cardId, formData, (coverAttachmentId) => [
+    const saved = await saveCardWithAttachments(db, env.ATTACHMENTS, cardId, formData, (coverAttachmentId) => [
       db.insert(cards).values({
         ...location.location,
         googlePhoto,
@@ -304,6 +302,8 @@ export async function action({ params, request }: Route.ActionArgs) {
     ],
       { allowCover: details.details.type === "location" || details.details.type === "transport", allowGpx: details.details.type === "hike", previewReferer: new URL(request.url).origin },
     );
+    if ("ok" in saved && saved.ok) await refreshFlightCard(db, cardId);
+    return saved;
   }
 
   if (intent === "update-card") {
@@ -341,7 +341,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     });
 
     const googlePhoto = await photoForCardLocation(details.details.type, location.location.googlePlaceId, card, googleMapsApiKey, request.signal);
-    return saveCardWithAttachments(db, env.ATTACHMENTS, cardId, formData, (coverAttachmentId) => [
+    const saved = await saveCardWithAttachments(db, env.ATTACHMENTS, cardId, formData, (coverAttachmentId) => [
       db.update(cards)
         .set({
           ...location.location,
@@ -368,6 +368,8 @@ export async function action({ params, request }: Route.ActionArgs) {
       allowGpx: card.type === "hike",
       previewReferer: new URL(request.url).origin,
     });
+    if ("ok" in saved && saved.ok) await refreshFlightCard(db, cardId);
+    return saved;
   }
 
   return data(
@@ -594,7 +596,10 @@ export function TripPage({ loaderData, view = "itinerary", sessionId }: Pick<Rou
   function scrollToColumn(columnId: string) {
     const board = boardRef.current;
     const column = board?.querySelector<HTMLElement>(`[data-trip-column="${CSS.escape(columnId)}"]`);
-    if (board && column) board.scrollTo({ left: column.offsetLeft - 2 });
+    if (!board || !column) return;
+    // Line the column up with the board's inline padding (page gutter on mobile).
+    const inset = parseFloat(getComputedStyle(board).paddingLeft) || 0;
+    board.scrollTo({ left: column.offsetLeft - inset, behavior: "smooth" });
   }
 
   useEffect(() => {
@@ -757,7 +762,7 @@ export function TripPage({ loaderData, view = "itinerary", sessionId }: Pick<Rou
       </div>
       <CardDragBoard onMove={submitMove}>
       <section
-        className="relative grid grid-flow-col [align-items:start] gap-7 overflow-x-auto p-[2px_2px_20px] auto-cols-[min(--spacing(80),90%)] [@media(max-width:_760px)]:gap-4 [@media(max-width:_760px)]:snap-x [@media(max-width:_760px)]:snap-proximity"
+        className="relative grid grid-flow-col [align-items:start] gap-7 overflow-x-auto overscroll-x-contain p-[2px_2px_20px] auto-cols-[min(--spacing(80),90%)] [@media(max-width:_760px)]:-mx-5 [@media(max-width:_760px)]:px-5 [@media(max-width:_760px)]:scroll-px-5 [@media(max-width:_760px)]:gap-5 [@media(max-width:_760px)]:auto-cols-[100%] [@media(max-width:_760px)]:snap-x [@media(max-width:_760px)]:snap-mandatory"
         ref={boardRef}
         tabIndex={0}
         aria-label={`${trip.title} planning board`}
@@ -958,11 +963,18 @@ export function TripPage({ loaderData, view = "itinerary", sessionId }: Pick<Rou
                         onChange={(value) => setCardDraft((draft) => ({ ...draft, [zone]: value }))} disabled={cardFetcher.state !== "idle"} />
                     </div>)}
                   </div>
-                  <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground">Service number
+                  <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary-foreground">{cardDraft.transportMode === "flight" ? "Flight number" : "Service number"}
                     <input className="min-h-9 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-2 text-[14px] font-normal" name="serviceNumber" value={cardDraft.serviceNumber}
+                      placeholder={cardDraft.transportMode === "flight" ? "e.g. NH53" : undefined}
                       onChange={(event) => setCardDraft((draft) => ({ ...draft, serviceNumber: event.target.value }))} />
+                    {cardDraft.transportMode === "flight" && cardDraft.serviceNumber.trim() && !normalizeFlightIdent(cardDraft.serviceNumber)
+                      && <span className="font-normal text-muted-foreground">Use the airline code and number, like NH53 or JAL5, to get live flight status.</span>}
                   </label>
                   {activeCard.mode === "edit" && <>
+                    {activeSavedCard?.flightStatus && <div className="grid gap-1">
+                      <p className="text-xs font-medium text-secondary-foreground">Live flight status</p>
+                      <FlightStatusSummary status={activeSavedCard.flightStatus} detail />
+                    </div>}
                     {activeSavedCard?.transportEstimate && <div className="grid gap-1">
                       <p className="text-xs font-medium text-secondary-foreground">Last saved travel-time estimate</p>
                       <TransportEstimateSummary estimate={activeSavedCard.transportEstimate} />

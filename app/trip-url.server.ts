@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "react-router";
 import { v7 as uuidv7 } from "uuid";
 import type { Database } from "./db.server";
-import { tripOwners, trips } from "./db/schema";
+import { tripDays, tripOwners, trips } from "./db/schema";
 import { newTripCode } from "./trip-code";
 
 // Callers still authorize ownership against the resolved internal UUID.
@@ -32,15 +32,24 @@ export async function createTrip(
   db: Database,
   details: { title: string; timezone: string | null },
   userId: string,
-  generateCode = newTripCode,
+  { dates = [], coOwnerIds = [], generateCode = newTripCode }: {
+    dates?: string[];
+    coOwnerIds?: string[];
+    generateCode?: () => string;
+  } = {},
 ) {
   const id = uuidv7();
+  const ownerIds = [...new Set([userId, ...coOwnerIds])];
+  const days = dates.map((tripDate) => ({ id: uuidv7(), tripId: id, tripDate }));
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateCode();
     try {
+      // The trip, its owners and its days are saved together or not at all.
       await db.batch([
         db.insert(trips).values({ id, code, ...details }),
-        db.insert(tripOwners).values({ tripId: id, userId }),
+        // One row per statement keeps each query under D1's bound-parameter limit.
+        ...ownerIds.map((ownerId) => db.insert(tripOwners).values({ tripId: id, userId: ownerId })),
+        ...days.map((day) => db.insert(tripDays).values(day)),
       ]);
       return { id, code };
     } catch (error) {

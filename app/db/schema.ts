@@ -221,6 +221,44 @@ export const cards = sqliteTable(
   ],
 );
 
+// Web Push subscriptions: one per device a user enabled notifications on.
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent").notNull().default(""),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [index("push_subscriptions_user_idx").on(table.userId)],
+);
+
+// Live FlightAware status for a flight transport card. ident, flight_date and
+// departure_time record what the row was matched for; next_check_at (ms epoch)
+// drives the scheduled refresh and is NULL once the flight is finished.
+export const flightStatuses = sqliteTable(
+  "flight_statuses",
+  {
+    cardId: text("card_id").primaryKey().references(() => cards.id, { onDelete: "cascade" }),
+    ident: text("ident").notNull(),
+    flightDate: text("flight_date").notNull(),
+    departureTime: text("departure_time").notNull().default(""),
+    state: text("state", { enum: ["pending", "matched", "not_found"] }).notNull().default("pending"),
+    faFlightId: text("fa_flight_id"),
+    flight: text("flight", { mode: "json" }).$type<import("../flight-status").FlightSnapshot>(),
+    checkedAt: text("checked_at"),
+    nextCheckAt: integer("next_check_at"),
+  },
+  (table) => [
+    check("flight_statuses_flight_date_check", sql`${table.flightDate} GLOB '????-??-??'`),
+    check("flight_statuses_state_check", sql`${table.state} IN ('pending', 'matched', 'not_found')`),
+    index("flight_statuses_next_check_idx").on(table.nextCheckAt).where(sql`${table.nextCheckAt} IS NOT NULL`),
+  ],
+);
+
 // Legacy storage retained for migration compatibility. The board uses only cards.
 export const dayCityGroups = sqliteTable(
   "day_city_groups",
@@ -246,6 +284,7 @@ export const dayCityGroups = sqliteTable(
 );
 
 export type Trip = typeof trips.$inferSelect;
+export type FlightStatusRow = typeof flightStatuses.$inferSelect;
 
 export const cardAttachments = sqliteTable("card_attachments", {
   id: text("id").primaryKey(),
@@ -513,6 +552,10 @@ export const cardRelations = relations(cards, ({ one, many }) => ({
   trip: one(trips, { fields: [cards.tripId], references: [trips.id] }),
   attachments: many(cardAttachments),
   cityLocations: many(cityCardLocations),
+  flightStatus: one(flightStatuses, { fields: [cards.id], references: [flightStatuses.cardId] }),
+}));
+export const flightStatusRelations = relations(flightStatuses, ({ one }) => ({
+  card: one(cards, { fields: [flightStatuses.cardId], references: [cards.id] }),
 }));
 export const cardAttachmentRelations = relations(cardAttachments, ({ one }) => ({
   card: one(cards, { fields: [cardAttachments.cardId], references: [cards.id] }),

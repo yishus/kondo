@@ -8,6 +8,7 @@ import { formatTripDates } from "../trip-dates";
 import { Icon, type IconName } from "../components/icon";
 import { ThemeToggle } from "../components/theme";
 import { CheckinPrompt, DayRecap } from "../components/live-checkins";
+import { FlightStatusSummary } from "../components/flight-status";
 
 export { shouldRevalidateTripChat as shouldRevalidate } from "../trip-chat";
 
@@ -27,7 +28,7 @@ export type LiveTripContext = Route.ComponentProps["loaderData"] & { focus: Retu
 export const useLiveTrip = () => useOutletContext<LiveTripContext>();
 
 export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
-  const { trip, timingColumns, dates, checkins, companionCheckins } = loaderData;
+  const { trip, timingColumns, dates, checkins, companionCheckins, flights } = loaderData;
   const location = useLocation();
   const [now, setNow] = useState(() => new Date(loaderData.initialNow));
   const [deviceTimezone, setDeviceTimezone] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
   const day = timingColumns.find((day) => day.id === focus.dayId);
   const current = day?.cards.find((card) => card.id === focus.currentCardId);
   const next = day?.cards.find((card) => card.id === focus.nextCardId);
+  const todaysFlights = flights.filter((flight) => flight.dayId === focus.dayId && flight.status.state !== "pending");
   return <div className="mx-auto flex min-h-dvh max-w-6xl flex-col pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8">
     <a href="#live-content" className="fixed -top-24 left-4 z-50 rounded-lg bg-primary p-3 text-primary-foreground focus:top-3">Skip to content</a>
     <header className="border-b border-border px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4 sm:px-6 md:border-0 md:pb-5">
@@ -63,6 +65,12 @@ export default function TripLiveLayout({ loaderData }: Route.ComponentProps) {
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icon name="clock" width="14" height="14" />{focus.time} · {focus.timezone}</p>
           </div>
           {(current || next) && <p className="mt-2 wrap-anywhere text-muted-foreground">{current ? "Around now" : "Up next"}: <span className="text-foreground">{(current ?? next)?.title}</span> <span className="text-xs">· estimated</span></p>}
+          {todaysFlights.length > 0 && <ul className="mt-3 grid gap-2.5 border-t border-border pt-3" aria-label="Today’s flights">
+            {todaysFlights.map((flight) => <li key={flight.cardId} className="grid gap-1">
+              <p className="flex items-center gap-1.5 text-[13px] font-medium wrap-anywhere"><Icon name="route" width="14" height="14" className="shrink-0 text-muted-foreground" />{flight.title}</p>
+              <FlightStatusSummary status={flight.status} />
+            </li>)}
+          </ul>}
           <CheckinPrompt {...checkinProps} />
         </div>
       </div>

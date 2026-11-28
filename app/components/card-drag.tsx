@@ -12,6 +12,7 @@ import { cardTypes, locationCategories, transportModes } from "../card-types";
 import { CardCover } from "./card-cover";
 import { Icon } from "./icon";
 import { TransportEstimateSummary } from "./transport-estimate-summary";
+import { FlightStatusSummary } from "./flight-status";
 import { HikePreview } from "./hike-preview";
 import { GPX_CONTENT_TYPE, hikeSummary } from "../hike-gpx";
 
@@ -174,6 +175,9 @@ export function DraggableCard({ card, disabled, onOpen, onRequestMove }: {
         )}
         {card.type === "transport" && (card.departureTime || card.arrivalTime || card.serviceNumber) && (
           <span className="mb-2 text-xs text-muted-foreground">{[card.departureTime && `Dep. ${card.departureTime}${card.departureTimezone ? ` (${card.departureTimezone})` : ""}`, card.arrivalTime && `Arr. ${card.arrivalTime}${card.arrivalTimezone ? ` (${card.arrivalTimezone})` : ""}`, card.serviceNumber].filter(Boolean).join(" · ")}</span>
+        )}
+        {card.type === "transport" && card.flightStatus && card.flightStatus.state !== "pending" && (
+          <div className="mb-2 pr-3"><FlightStatusSummary status={card.flightStatus} /></div>
         )}
         {card.type === "transport" && card.transportEstimate && (
           <div className="mb-2 pr-3"><TransportEstimateSummary estimate={card.transportEstimate} /></div>

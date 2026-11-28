@@ -1,7 +1,14 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import type { Route } from "./+types/sign-in";
-import { authError, runAuthEndpoint, safeReturnTo } from "../auth-forms.server";
+import {
+  authError,
+  authErrorCode,
+  runAuthEndpoint,
+  safeReturnTo,
+  verifyEmailCallbackURL,
+  verifyEmailPage,
+} from "../auth-forms.server";
 import { getOptionalUser } from "../auth.server";
 import { AuthShell } from "../components/app-shell";
 
@@ -18,9 +25,13 @@ export async function action({ request }: Route.ActionArgs) {
   const response = await runAuthEndpoint(request, "sign-in/email", {
     email,
     password,
+    callbackURL: verifyEmailCallbackURL(returnTo),
   });
 
   if (!response.ok) {
+    if (await authErrorCode(response) === "EMAIL_NOT_VERIFIED") {
+      return redirect(verifyEmailPage({ email, returnTo, reason: "signin" }));
+    }
     return data(
       { error: await authError(response, "Email or password is incorrect.") },
       { status: response.status, headers: response.headers },

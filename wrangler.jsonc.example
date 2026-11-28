@@ -12,6 +12,9 @@
  *    For production, use: bunx wrangler secret put <NAME>
  *    Generate a fresh BETTER_AUTH_SECRET and set BETTER_AUTH_URL to your app URL.
  *    Set CLOSED_BETA_EMAILS, TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY for signup.
+ *    Sign-up sends a verification email through Cloudflare Email Service: onboard your
+ *    sending domain (Compute & AI > Email Service), then set EMAIL_FROM below to an
+ *    address on it. Local development logs the email instead when the binding is absent.
  *    Optional API keys are listed in .dev.vars.example.
  * 6. Run: bun run deploy
  *    Deployment builds the app, applies all D1 migrations, then publishes the Worker.
@@ -34,8 +37,12 @@
 		// Read PDF text layers in the Worker so Clairic gets text instead of page images (about 4x fewer tokens,
 		// no 4-page limit). Parsing a PDF can exceed the Workers Free plan's 10 ms CPU limit, so enable it
 		// ("true") only on Workers Paid.
-		"PDF_TEXT_EXTRACTION": "false"
+		"PDF_TEXT_EXTRACTION": "false",
+		// Sender for verification emails. Must be on a domain onboarded to Cloudflare Email Service.
+		"EMAIL_FROM": "noreply@example.com"
 	},
+	// Sends sign-up verification emails.
+	"send_email": [{ "name": "EMAIL" }],
 	// Workers AI reads booking confirmations with Cloudflare's Clairic extraction model.
 	"ai": { "binding": "AI" },
 	"d1_databases": [
@@ -56,5 +63,7 @@
 	"observability": {
 		"enabled": true
 	},
-	"upload_source_maps": true
+	"upload_source_maps": true,
+	// Refreshes live flight status for flight cards (app/flight-status.server.ts).
+	"triggers": { "crons": ["*/5 * * * *"] }
 }

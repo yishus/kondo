@@ -18,12 +18,24 @@ export function parseAllowedEmails(value: string) {
   ];
 }
 
+export const EMAIL_VERIFICATION_EXPIRES_IN = 24 * 60 * 60;
+
+type AuthEmailUser = { name: string; email: string };
+
 export function createAuth(
   db: Database,
   options: {
     secret: string;
     baseURL?: string;
     allowedEmails: readonly string[];
+    sendVerificationEmail: (data: {
+      user: AuthEmailUser;
+      url: string;
+    }) => Promise<void>;
+    sendExistingAccountEmail: (
+      data: { user: AuthEmailUser },
+      request?: Request,
+    ) => Promise<void>;
   },
 ) {
   const allowedEmails = new Set(
@@ -37,6 +49,15 @@ export function createAuth(
     }),
     emailAndPassword: {
       enabled: true,
+      requireEmailVerification: true,
+      onExistingUserSignUp: options.sendExistingAccountEmail,
+    },
+    emailVerification: {
+      sendVerificationEmail: options.sendVerificationEmail,
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: EMAIL_VERIFICATION_EXPIRES_IN,
     },
     rateLimit: {
       enabled: true,
@@ -45,6 +66,10 @@ export function createAuth(
         "/sign-up/email": {
           window: 10 * 60,
           max: 5,
+        },
+        "/send-verification-email": {
+          window: 10 * 60,
+          max: 3,
         },
       },
     },
@@ -59,7 +84,9 @@ export function createAuth(
         create: {
           before: async (newUser) => {
             if (!allowedEmails.has(newUser.email.trim().toLowerCase())) {
-              throw new APIError("FORBIDDEN", {
+              // Not FORBIDDEN: with requireEmailVerification, better-auth turns
+              // a 403 here into a fake "check your inbox" success.
+              throw new APIError("BAD_REQUEST", {
                 code: "EMAIL_NOT_ALLOWLISTED",
                 message: CLOSED_BETA_ERROR,
               });

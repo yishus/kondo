@@ -14,6 +14,7 @@ export type TripCard = CardLocation & Pick<Card, "tripId" | "type" | "locationCa
   attachments: CardAttachment[];
   cityLocations: CityCardLocation[];
   googlePhoto?: Card["googlePhoto"];
+  flightStatus?: import("./flight-status").FlightStatusView | null;
 };
 
 export type TripColumn = {

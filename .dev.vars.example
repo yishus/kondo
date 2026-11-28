@@ -25,6 +25,18 @@ TYPESAFE_API_KEY=""
 # Server-side only. Requires an OpenAI API project with access to gpt-6-sol.
 OPENAI_API_KEY=""
 
+# Optional: live flight status (terminal, gate, delays) for flight cards.
+# Server-side only. FlightAware AeroAPI key; the Personal tier is enough for personal use.
+AEROAPI_KEY=""
+
+# Optional: push notifications (flight changes). Generate a key pair with:
+#   bunx web-push generate-vapid-keys
+# VAPID_SUBJECT is the contact push services see: a mailto: address or an https:
+# URL (Apple rejects anything else). Defaults to BETTER_AUTH_URL.
+VAPID_PUBLIC_KEY=""
+VAPID_PRIVATE_KEY=""
+VAPID_SUBJECT=""
+
 # Generate with: openssl rand -base64 32
 BETTER_AUTH_SECRET=""
 # Optional in local development. Set this to the public application origin in production.

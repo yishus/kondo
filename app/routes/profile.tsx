@@ -11,6 +11,8 @@ import { loadTravelProfile, saveTravelProfile } from "../travel-profile.server";
 import { generateProfileSuggestions, loadPendingSuggestions, resolveSuggestions } from "../profile-suggestions.server";
 import { MAX_HARD_CONSTRAINTS, MAX_TRAVEL_STYLE, readTravelProfile, travelBudgets, travelInterests, travelPaces, type TravelProfile } from "../travel-profile";
 import { applySuggestion, describeSuggestion, type ProfileSuggestion } from "../profile-suggestions";
+import { vapidPublicKey } from "../push-subscriptions.server";
+import { NotificationSettings } from "../components/notification-settings";
 
 export function meta() { return [{ title: "Travel style · Kondo" }]; }
 
@@ -22,7 +24,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const currentUser = await requireUser(request);
   const db = getDb(env.DB);
   const [profile, suggestions] = await Promise.all([loadTravelProfile(db, currentUser.id), loadPendingSuggestions(db, currentUser.id)]);
-  return data({ currentUser, profile, suggestions, canSuggest: Boolean(apiKey()) }, { headers: { "Cache-Control": "private, no-store" } });
+  return data({ currentUser, profile, suggestions, canSuggest: Boolean(apiKey()), vapidPublicKey: vapidPublicKey() }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 type ActionResult = { ok: true; intent: string; count?: number } | { ok: false; intent: string; error: string };
@@ -127,7 +129,7 @@ function Suggestions({ suggestions, canSuggest, applied, onAccept }: {
 }
 
 export default function Profile({ loaderData }: Route.ComponentProps) {
-  const { currentUser, profile, suggestions, canSuggest } = loaderData;
+  const { currentUser, profile, suggestions, canSuggest, vapidPublicKey } = loaderData;
   const fetcher = useFetcher<typeof action>();
   const [draft, setDraft] = useState<TravelProfile>(profile);
   const [applied, setApplied] = useState<Set<string>>(() => new Set());
@@ -206,6 +208,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
             : <p role="alert" className="text-sm text-destructive">{saved.error}</p>)}
         </div>
       </fetcher.Form>
+      <NotificationSettings vapidPublicKey={vapidPublicKey} />
     </div>
   </AppShell>;
 }

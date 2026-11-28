@@ -1,16 +1,19 @@
 import { createTrip } from "../trip-url.server";
 import { env } from "cloudflare:workers";
 import { asc, eq, max, min } from "drizzle-orm";
-import { data, Form, Link, redirect, useNavigation } from "react-router";
+import { useState } from "react";
+import { data, Link, redirect, useNavigation } from "react-router";
 
 import type { Route } from "./+types/home";
 import { requireUser } from "../auth.server";
 import { getDb } from "../db.server";
 import { tripDays, tripOwners, trips } from "../db/schema";
-import { formatTripDates, getTripPeriod, type TripPeriod } from "../trip-dates";
+import { formatTripDates, getTripPeriod, isValidDate, tripDateRange, type TripPeriod } from "../trip-dates";
 import { AppShell } from "../components/app-shell";
 import { Icon } from "../components/icon";
 import { readTimezone } from "../timezones";
+import { findOwnerAccounts } from "../trip-owners.server";
+import { AddTripDialog, primaryButtonClass } from "../components/add-trip-dialog";
 import { loadPostTripNudge } from "../post-trip-nudge.server";
 import { PostTripNudge } from "../components/post-trip-nudge";
 
@@ -50,29 +53,54 @@ export async function loader({ request }: Route.LoaderArgs) {
   };
 }
 
+const MAX_NEW_TRIP_DAYS = 60;
+const MAX_NEW_TRIP_OWNERS = 20;
+
+type CreateTripField = "title" | "dates" | "timezone" | "owners";
+
+function createTripError(field: CreateTripField, error: string, status = 400) {
+  return data({ ok: false as const, field, error }, { status });
+}
+
 export async function action({ request }: Route.ActionArgs) {
   const currentUser = await requireUser(request);
   const formData = await request.formData();
   const title = formString(formData, "title").trim();
 
-  if (!title) {
-    return data(
-      { ok: false as const, error: "Enter a title for your trip." },
-      { status: 400 },
-    );
-  }
+  if (!title) return createTripError("title", "Enter a title for your trip.");
+  if (title.length > 100) return createTripError("title", "Keep the title under 100 characters.");
 
-  if (title.length > 100) {
-    return data(
-      { ok: false as const, error: "Keep the title under 100 characters." },
-      { status: 400 },
-    );
+  const startDate = formString(formData, "startDate");
+  const endDate = formString(formData, "endDate") || startDate;
+  let dates: string[] = [];
+  if (startDate || endDate) {
+    if (!startDate) return createTripError("dates", "Add a start date, or clear the end date.");
+    if (!isValidDate(startDate) || !isValidDate(endDate)) return createTripError("dates", "Choose valid dates.");
+    if (endDate < startDate) return createTripError("dates", "The end date can’t be before the start date.");
+    const dayCount = (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1;
+    if (dayCount > MAX_NEW_TRIP_DAYS) {
+      return createTripError("dates", `Add up to ${MAX_NEW_TRIP_DAYS} days now. You can add more days on the planner.`);
+    }
+    dates = tripDateRange(startDate, endDate);
   }
 
   const timezone = readTimezone(formData.get("timezone"));
-  if (!timezone.ok) return data(timezone, { status: 400 });
+  if (!timezone.ok) return createTripError("timezone", timezone.error);
+
+  const ownerEmails = formData.getAll("ownerEmail")
+    .filter((value): value is string => typeof value === "string" && value.trim() !== "");
+  if (ownerEmails.length > MAX_NEW_TRIP_OWNERS) {
+    return createTripError("owners", `Add up to ${MAX_NEW_TRIP_OWNERS} owners now. You can add more in trip settings.`);
+  }
+
   const db = getDb(env.DB);
-  const trip = await createTrip(db, { title, timezone: timezone.timezone }, currentUser.id);
+  const owners = await findOwnerAccounts(db, ownerEmails);
+  if (!owners.ok) return createTripError("owners", owners.error);
+
+  const trip = await createTrip(db, { title, timezone: timezone.timezone }, currentUser.id, {
+    dates,
+    coOwnerIds: owners.accounts.map((account) => account.id),
+  });
   return redirect(`/trips/${trip.code}`);
 }
 
@@ -91,6 +119,19 @@ export default function Home({ actionData, loaderData }: Route.ComponentProps) {
   const creatingTrip = navigation.state !== "idle"
     && navigation.formMethod === "POST"
     && navigation.formData?.get("intent") === "create-trip";
+  const [addTripOpen, setAddTripOpen] = useState(false);
+  // Hide an old error once the dialog is closed, until the next submission.
+  const [dismissedError, setDismissedError] = useState<typeof actionData>(undefined);
+  const addTripError = actionData && actionData !== dismissedError ? actionData : null;
+  function closeAddTrip() {
+    setAddTripOpen(false);
+    setDismissedError(actionData);
+  }
+  const addTripButton = (
+    <button type="button" className={primaryButtonClass} aria-haspopup="dialog" onClick={() => setAddTripOpen(true)}>
+      <Icon name="plus" width="16" height="16" />Add trip
+    </button>
+  );
   const tripsByPeriod: Record<TripPeriod, (typeof loaderData.trips)[number][]> = {
     current: [],
     upcoming: [],
@@ -109,59 +150,24 @@ export default function Home({ actionData, loaderData }: Route.ComponentProps) {
     <AppShell user={loaderData.currentUser}>
       <div className="mx-auto max-w-4xl">
         <header className="flex flex-wrap items-center justify-between gap-3 mb-6 [&_h1]:text-[22px] [&_h1]:font-[550] [&_h1]:tracking-[-.035em] [&_h1]:leading-[1.3] [&_h1]:wrap-anywhere">
-          <div>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1>Your trips</h1>
+            <span className="flex items-center gap-1.75 text-muted-foreground text-[13px]"><Icon name="trips" width="15" height="15" />{loaderData.trips.length} {loaderData.trips.length === 1 ? "trip" : "trips"}</span>
           </div>
-          <span className="flex items-center gap-1.75 text-muted-foreground text-[13px]"><Icon name="trips" width="15" height="15" />{loaderData.trips.length} {loaderData.trips.length === 1 ? "trip" : "trips"}</span>
+          {addTripButton}
         </header>
 
         {loaderData.nudge && <PostTripNudge key={`${loaderData.nudge.tripId}:${loaderData.nudge.kind}`} nudge={loaderData.nudge} />}
 
-        <Form
-          className="mb-8 pb-6.5 border-b border-b-border"
-          method="post"
-        >
-          <input type="hidden" name="intent" value="create-trip" />
-          <label className="block mb-2.5 text-secondary-foreground text-[13px] font-medium" htmlFor="trip-title">
-            Add a new trip
-          </label>
-          <div className="flex gap-2.5 max-[600px]:flex-col">
-            <input
-              className="w-full min-w-0 min-h-9 py-2 px-2.5 border border-border rounded-md bg-surface text-foreground text-[14px] font-normal leading-[1.45] [outline:none] transition-[border-color] duration-150 [&:hover:not(:disabled)]:border-input focus-visible:border-primary focus-visible:[outline:1px_solid_var(--primary)] focus-visible:outline-offset-0 aria-invalid:border-destructive disabled:opacity-[.5] disabled:cursor-not-allowed [[type='file']]:p-1.5 [[type='file']]:text-muted-foreground [[type='file']]:text-[13px] file:mr-2.5 file:py-0.75 file:px-1.75 file:border-0 file:rounded-[3px] file:bg-muted file:text-foreground file:[font:inherit] file:cursor-pointer flex-1"
-              id="trip-title"
-              name="title"
-              type="text"
-              maxLength={100}
-              placeholder="e.g. Japan in spring"
-              aria-describedby={actionData?.error ? "trip-title-error" : undefined}
-              aria-invalid={Boolean(actionData?.error)}
-              required
-              disabled={creatingTrip}
-            />
-            <button
-              className="inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 py-1.75 px-2.5 border border-transparent rounded-md text-primary-foreground text-[13px] font-medium leading-normal text-center transition-[background-color,border-color] duration-150 [&:hover:not(:disabled)]:bg-primary-hover [&:hover:not(:disabled)]:text-primary-foreground disabled:opacity-[.45] disabled:cursor-not-allowed bg-primary"
-              type="submit"
-              disabled={creatingTrip}
-            >
-              {creatingTrip ? "Creating…" : "Add trip"}
-            </button>
-          </div>
-          {actionData?.error && (
-            <p
-              className="mt-2 text-sm font-medium text-destructive"
-              id="trip-title-error"
-            >
-              {actionData.error}
-            </p>
-          )}
-        </Form>
+        <AddTripDialog open={addTripOpen} onClose={closeAddTrip} error={addTripError} submitting={creatingTrip} />
 
         {loaderData.trips.length === 0 ? (
           <section className="p-[18px_0] text-muted-foreground text-[13px] py-16 text-center">
             <h2 className="text-lg font-semibold">No trips yet</h2>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              Add a title above to create your first trip.
+            <p className="mt-1.5 mb-4 text-sm text-muted-foreground">
+              Create your first trip to start planning.
             </p>
+            {addTripButton}
           </section>
         ) : (
           <div className="space-y-10" aria-label="Created trips">

@@ -24,6 +24,33 @@ export function runAuthEndpoint(
   );
 }
 
+export async function authErrorCode(response: Response) {
+  try {
+    const payload = (await response.clone().json()) as { code?: unknown };
+    return typeof payload.code === "string" ? payload.code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where a verification link lands; the page handles both success and errors. */
+export function verifyEmailCallbackURL(returnTo: string) {
+  return `/verify-email?${new URLSearchParams({ returnTo })}`;
+}
+
+export function verifyEmailPage(params: {
+  email: string;
+  returnTo: string;
+  reason?: "signup" | "signin";
+}) {
+  const query = new URLSearchParams({
+    email: params.email,
+    returnTo: params.returnTo,
+  });
+  if (params.reason) query.set("reason", params.reason);
+  return `/verify-email?${query}`;
+}
+
 export async function authError(response: Response, fallback: string) {
   try {
     const payload = (await response.json()) as {

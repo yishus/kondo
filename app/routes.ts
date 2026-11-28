@@ -5,8 +5,10 @@ export default [
   route("sign-in", "routes/sign-in.tsx"),
   route("sign-up", "routes/sign-up.tsx"),
   route("sign-out", "routes/sign-out.ts"),
+  route("verify-email", "routes/verify-email.tsx"),
   route("api/auth/*", "routes/auth-api.ts"),
   route("profile", "routes/profile.tsx"),
+  route("push", "routes/push.ts"),
   route("trips/:tripId/live", "routes/trip-live-layout.tsx", [
     index("routes/trip-live.tsx"),
     route("journal", "routes/trip-journal.tsx"),
